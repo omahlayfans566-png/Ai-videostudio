@@ -1,0 +1,125 @@
+AI Story Video Generator – Foundation Verification
+Run at: 2026-12-14T13:54:46.496Z
+════════════════════════════════════════════════════════
+[PASS] GET /api/health → 200
+       status=200 body={"success":true,"data":{"status":"ok","timestamp":"2026-12-14T13:54:46.235Z"}}
+[PASS] Health body success:true
+       {"success":true,"data":{"status":"ok","timestamp":"2026-12-14T13:54:46.235Z"}}
+[PASS] Health has timestamp
+       2026-12-14T13:54:46.235Z
+[PASS] GET /api/dashboard → 200
+       status=200
+[PASS] Dashboard returns stats object
+       {"total_projects":1,"completed_videos":0,"processing_jobs":0,"total_characters":0,"recent_projects":[{"id":"bc7d5577-2f6d-414d-8894-02b64db06edc","title":"My First Story","description":"A test project","status":"draft","story_text":null,"style":"illustrated","created_at":"2026-12-14T13:15:06.494Z","updated_at":"2026-12-14T13:15:06.494Z"}]}
+[PASS] Dashboard has total_projects field
+       1
+[PASS] Dashboard has completed_videos field
+       0
+[PASS] Dashboard has total_characters field
+       0
+[PASS] Dashboard has recent_projects array
+       length=1
+[PASS] POST /api/projects → 201
+       status=201
+[PASS] Create returns project object
+       {"id":"004f1526-6e47-4fc7-9977-0fe75622f856","title":"Verification Test Project","description":"Created by verify-foundation.js","status":"draft","story_text":"Once upon a time, a verification script ran.","style":"illustrated","created_at":"2026-12-14T13:54:46.319Z","updated_at":"2026-12-14T13:54:46.319Z"}
+[PASS] Project has UUID id
+       004f1526-6e47-4fc7-9977-0fe75622f856
+[PASS] Project title matches
+       Verification Test Project
+[PASS] Project status is draft
+       draft
+[PASS] Project has created_at
+       2026-12-14T13:54:46.319Z
+[PASS] Project has updated_at
+       2026-12-14T13:54:46.319Z
+[PASS] GET /api/projects → 200
+       status=200
+[PASS] List returns array
+       type=object
+[PASS] List contains our test project
+       count=2
+[PASS] GET /api/projects/:id → 200
+       status=200
+[PASS] Get by ID returns correct project
+       004f1526-6e47-4fc7-9977-0fe75622f856
+[PASS] Get by ID has story_text
+       Once upon a time, a verification script ran.
+[PASS] PATCH /api/projects/:id → 200
+       status=200
+[PASS] PATCH returns updated title
+       Verification Test Project (Updated)
+[PASS] GET non-existent project → 404
+       status=404
+[PASS] POST /api/characters → 201
+       status=201
+[PASS] Character has id
+       8d5d57c7-1341-4760-b87b-cd9126baf130
+[PASS] Character has project_id
+       004f1526-6e47-4fc7-9977-0fe75622f856
+[PASS] Character name matches
+       Test Hero
+[PASS] Character appearance_notes saved
+       Blue eyes, brown hair, cape
+[PASS] Character ref image is null
+       null
+[PASS] GET /api/characters?project_id → 200
+       status=200
+[PASS] Characters list has our character
+       count=1
+[PASS] POST /api/scenes → 201
+       status=201
+[PASS] Scene has id
+       b033a558-e23b-4a6e-9c5c-da3ffd6ed9a4
+[PASS] Scene order is 1
+       1
+[PASS] Scene status is pending
+       pending
+[PASS] Scene image_prompt saved
+       A hero at the edge of a glowing digital 
+[PASS] GET /api/scenes?project_id → 200
+       status=200
+[PASS] Scenes list has our scene
+       count=1
+[PASS] Database file exists on disk
+       C:\Users\DELL\OneDrive\Desktop\web dev\Ai-studio-assitant\data\story_generator.db
+[PASS] Table: projects
+       tables=characters,projects,scenes,video_jobs
+[PASS] Table: characters
+[PASS] Table: scenes
+[PASS] Table: video_jobs
+[PASS] Index: idx_characters_project
+       idx_characters_project,idx_projects_status,idx_scenes_order,idx_scenes_project,idx_video_jobs_project,sqlite_autoindex_characters_1,sqlite_autoindex_projects_1,sqlite_autoindex_scenes_1,sqlite_autoindex_scenes_2,sqlite_autoindex_video_jobs_1
+[PASS] Index: idx_scenes_order
+[PASS] Index: idx_projects_status
+[PASS] Trigger: projects updated_at
+       trg_characters_updated_at,trg_projects_updated_at,trg_scenes_updated_at,trg_video_jobs_updated_at
+[PASS] Trigger: characters updated_at
+[PASS] Projects table has rows
+       rows=2
+[PASS] Characters table has rows
+       rows=1
+[PASS] WAL mode is active
+       journal_mode=wal
+[PASS] Project persists across queries
+       title=Verification Test Project (Updated)
+[PASS] PATCH update persisted
+       title=Verification Test Project (Updated)
+[PASS] POST /projects missing title → 400
+       status=400 body={"success":false,"error":"title is required"}
+[PASS] POST /scenes missing fields → 400
+       status=400
+[PASS] DELETE /api/characters/:id → 200
+       status=200
+[PASS] Deleted character returns 404
+       status=404
+[PASS] DELETE /api/projects/:id → 200
+       status=200 body={"success":true,"data":{"id":"004f1526-6e47-4fc7-9977-0fe75622f856"}}
+[PASS] Deleted project returns 404
+       status=404
+[PASS] Scene cascade-deleted with project
+       status=404
+[PASS] Unknown route → 404
+       status=404 body={"success":false,"error":"Route not found"}
+════════════════════════════════════════════════════════
+TOTAL: 63 tests | 63 PASS | 0 FAIL

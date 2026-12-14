@@ -1,0 +1,17 @@
+{
+  "name": "ai-story-video-generator",
+  "version": "1.0.0",
+  "description": "AI Story Video Generator — monorepo root",
+  "private": true,
+  "scripts": {
+    "dev:server": "node start-server.js",
+    "dev:client": "node start-client.js",
+    "patch:rollup": "node scripts/patch-rollup.js",
+    "patch:sqlite": "node scripts/install-sqlite-prebuilt.js",
+    "setup": "npm install && npm install --prefix server && npm install --prefix client",
+    "postinstall": "echo Root deps installed."
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
