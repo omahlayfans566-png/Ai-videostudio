@@ -1,4 +1,8 @@
-// Mirror of the server types (kept in sync manually — no shared package yet)
+// Mirror of server types — kept in sync manually
+
+export type AudioMode = 'narration_only' | 'narration_dialogue';
+
+// ─── Project ─────────────────────────────────────────────────────────────────
 
 export interface Project {
   id: string;
@@ -9,7 +13,14 @@ export interface Project {
   style: string;
   created_at: string;
   updated_at: string;
+  // M3 fields
+  target_duration_seconds: number | null;
+  audio_mode: AudioMode;
+  production_status: string;
+  analysis_json: string | null;
 }
+
+// ─── Character (Character Bible) ─────────────────────────────────────────────
 
 export interface Character {
   id: string;
@@ -20,6 +31,27 @@ export interface Character {
   appearance_notes: string | null;
   created_at: string;
   updated_at: string;
+  // Character Bible fields
+  age: string | null;
+  skin_tone: string | null;
+  facial_features: string | null;
+  hair: string | null;
+  eyes: string | null;
+  body: string | null;
+  clothing: string | null;
+  distinguishing_marks: string | null;
+  personality: string | null;
+  voice_hint: string | null;
+  visual_description: string | null;
+  source: 'ai' | 'user';
+}
+
+// ─── Scene (Storyboard) ───────────────────────────────────────────────────────
+
+export interface SceneDialogue {
+  speaker: string;
+  line: string;
+  emotion?: string;
 }
 
 export interface Scene {
@@ -34,7 +66,86 @@ export interface Scene {
   status: 'pending' | 'generating_image' | 'generating_audio' | 'ready' | 'failed';
   created_at: string;
   updated_at: string;
+  // Storyboard fields
+  title: string | null;
+  source_passage: string | null;
+  dialogue_json: string | null;
+  characters_json: string | null;
+  location: string | null;
+  mood: string | null;
+  visual_description: string | null;
+  camera_notes: string | null;
+  audio_notes: string | null;
+  image_status: string;
+  audio_status: string;
+  approval_status: string;
 }
+
+// ─── Analysis types ───────────────────────────────────────────────────────────
+
+export interface AnalyzedCharacter {
+  name: string;
+  role: string;
+  age?: string;
+  skin_tone?: string;
+  facial_features?: string;
+  hair?: string;
+  eyes?: string;
+  body?: string;
+  clothing?: string;
+  distinguishing_marks?: string;
+  personality?: string;
+  voice_hint?: string;
+}
+
+export interface AnalyzedDialogue {
+  speaker: string;
+  line: string;
+  emotion?: string;
+}
+
+export interface AnalyzedScene {
+  title: string;
+  source_passage: string;
+  narration_text: string;
+  dialogue: AnalyzedDialogue[];
+  characters: string[];
+  location: string;
+  mood: string;
+  actions?: string;
+  visual_description: string;
+  image_prompt: string;
+  camera_notes: string;
+  audio_notes: string;
+  suggested_duration_seconds: number;
+}
+
+export interface StoryAnalysis {
+  logline?: string;
+  sufficient_material: boolean;
+  duration_note?: string;
+  characters: AnalyzedCharacter[];
+  scenes: AnalyzedScene[];
+}
+
+// ─── Generation Job ───────────────────────────────────────────────────────────
+
+export interface GenerationJob {
+  id: string;
+  project_id: string;
+  stage: 'analyze' | 'characters' | 'illustrations' | 'audio' | 'assembly';
+  status: 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled';
+  progress_percent: number;
+  attempts: number;
+  error_message: string | null;
+  payload_json: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+// ─── Video Job ────────────────────────────────────────────────────────────────
 
 export interface VideoJob {
   id: string;
@@ -49,6 +160,8 @@ export interface VideoJob {
   updated_at: string;
 }
 
+// ─── Dashboard Stats ──────────────────────────────────────────────────────────
+
 export interface DashboardStats {
   total_projects: number;
   completed_videos: number;
@@ -56,6 +169,8 @@ export interface DashboardStats {
   total_characters: number;
   recent_projects: Project[];
 }
+
+// ─── API envelope ─────────────────────────────────────────────────────────────
 
 export interface ApiSuccess<T> {
   success: true;
@@ -69,3 +184,15 @@ export interface ApiError {
 }
 
 export type ApiResponse<T> = ApiSuccess<T> | ApiError;
+
+// ─── Provider status ──────────────────────────────────────────────────────────
+
+export interface ProviderStatus {
+  name: string;
+  configured: boolean;
+  notConfiguredReason: string | null;
+}
+
+export interface ProvidersInfo {
+  storyAnalysis: ProviderStatus;
+}

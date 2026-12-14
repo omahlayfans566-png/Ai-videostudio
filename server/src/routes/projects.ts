@@ -77,6 +77,10 @@ router.patch('/:id', (req: Request, res: Response) => {
   if (updates.story_text !== undefined) { fields.push('story_text = ?'); values.push(updates.story_text); }
   if (updates.style !== undefined) { fields.push('style = ?'); values.push(updates.style); }
   if (updates.status !== undefined) { fields.push('status = ?'); values.push(updates.status); }
+  if (updates.target_duration_seconds !== undefined) {
+    fields.push('target_duration_seconds = ?'); values.push(updates.target_duration_seconds);
+  }
+  if (updates.audio_mode !== undefined) { fields.push('audio_mode = ?'); values.push(updates.audio_mode); }
 
   if (fields.length === 0) {
     res.status(400).json({ success: false, error: 'No valid fields to update' });

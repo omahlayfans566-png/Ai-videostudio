@@ -1,6 +1,6 @@
 /**
  * SQL DDL statements for every table.
- * Run once via migrate.ts; subsequent runs are idempotent (IF NOT EXISTS).
+ * Migrations are additive and version-guarded (see migrate.ts).
  */
 
 export const CREATE_PROJECTS_TABLE = `
@@ -67,6 +67,26 @@ export const CREATE_VIDEO_JOBS_TABLE = `
   )
 `;
 
+/** Milestone 3+ — generic staged generation job tracking. */
+export const CREATE_GENERATION_JOBS_TABLE = `
+  CREATE TABLE IF NOT EXISTS generation_jobs (
+    id               TEXT PRIMARY KEY,
+    project_id       TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    stage            TEXT NOT NULL
+                       CHECK(stage IN ('analyze','characters','illustrations','audio','assembly')),
+    status           TEXT NOT NULL DEFAULT 'queued'
+                       CHECK(status IN ('queued','processing','completed','failed','cancelled')),
+    progress_percent INTEGER NOT NULL DEFAULT 0,
+    attempts         INTEGER NOT NULL DEFAULT 0,
+    error_message    TEXT,
+    payload_json     TEXT,
+    started_at       TEXT,
+    completed_at     TEXT,
+    created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    updated_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  )
+`;
+
 // Indexes
 export const INDEXES = [
   `CREATE INDEX IF NOT EXISTS idx_characters_project ON characters(project_id)`,
@@ -74,7 +94,47 @@ export const INDEXES = [
   `CREATE INDEX IF NOT EXISTS idx_scenes_order       ON scenes(project_id, scene_order)`,
   `CREATE INDEX IF NOT EXISTS idx_video_jobs_project ON video_jobs(project_id)`,
   `CREATE INDEX IF NOT EXISTS idx_projects_status    ON projects(status)`,
+  `CREATE INDEX IF NOT EXISTS idx_gen_jobs_project   ON generation_jobs(project_id, stage)`,
 ];
+
+// ─── Migration v2 — additive columns (guarded by column existence) ───────────
+
+export const MIGRATION_V2_COLUMNS: Record<string, string[]> = {
+  projects: [
+    `ALTER TABLE projects ADD COLUMN target_duration_seconds INTEGER`,
+    `ALTER TABLE projects ADD COLUMN audio_mode TEXT NOT NULL DEFAULT 'narration_dialogue'`,
+    `ALTER TABLE projects ADD COLUMN production_status TEXT NOT NULL DEFAULT 'draft'`,
+    `ALTER TABLE projects ADD COLUMN analysis_json TEXT`,
+  ],
+  characters: [
+    `ALTER TABLE characters ADD COLUMN age                TEXT`,
+    `ALTER TABLE characters ADD COLUMN skin_tone          TEXT`,
+    `ALTER TABLE characters ADD COLUMN facial_features    TEXT`,
+    `ALTER TABLE characters ADD COLUMN hair               TEXT`,
+    `ALTER TABLE characters ADD COLUMN eyes              TEXT`,
+    `ALTER TABLE characters ADD COLUMN body              TEXT`,
+    `ALTER TABLE characters ADD COLUMN clothing           TEXT`,
+    `ALTER TABLE characters ADD COLUMN distinguishing_marks TEXT`,
+    `ALTER TABLE characters ADD COLUMN personality        TEXT`,
+    `ALTER TABLE characters ADD COLUMN voice_hint        TEXT`,
+    `ALTER TABLE characters ADD COLUMN visual_description TEXT`,
+    `ALTER TABLE characters ADD COLUMN source            TEXT NOT NULL DEFAULT 'user'`,
+  ],
+  scenes: [
+    `ALTER TABLE scenes ADD COLUMN title               TEXT`,
+    `ALTER TABLE scenes ADD COLUMN source_passage      TEXT`,
+    `ALTER TABLE scenes ADD COLUMN dialogue_json      TEXT`,
+    `ALTER TABLE scenes ADD COLUMN characters_json     TEXT`,
+    `ALTER TABLE scenes ADD COLUMN location            TEXT`,
+    `ALTER TABLE scenes ADD COLUMN mood                TEXT`,
+    `ALTER TABLE scenes ADD COLUMN visual_description  TEXT`,
+    `ALTER TABLE scenes ADD COLUMN camera_notes        TEXT`,
+    `ALTER TABLE scenes ADD COLUMN audio_notes         TEXT`,
+    `ALTER TABLE scenes ADD COLUMN image_status        TEXT NOT NULL DEFAULT 'pending'`,
+    `ALTER TABLE scenes ADD COLUMN audio_status        TEXT NOT NULL DEFAULT 'pending'`,
+    `ALTER TABLE scenes ADD COLUMN approval_status     TEXT NOT NULL DEFAULT 'pending'`,
+  ],
+};
 
 // Updated_at trigger factory
 export function makeUpdatedAtTrigger(table: string): string {
