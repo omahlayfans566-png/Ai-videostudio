@@ -16,6 +16,7 @@ import {
   CREATE_GENERATION_JOBS_TABLE,
   INDEXES,
   MIGRATION_V2_COLUMNS,
+  MIGRATION_V3_COLUMNS,
   makeUpdatedAtTrigger,
 } from './schema';
 
@@ -24,11 +25,10 @@ function tableColumns(db: Database.Database, table: string): Set<string> {
   return new Set(rows.map(r => r.name));
 }
 
-function runColumnMigrations(db: Database.Database): void {
-  for (const [table, statements] of Object.entries(MIGRATION_V2_COLUMNS)) {
+function runColumnMigrations(db: Database.Database, map: Record<string, string[]> = MIGRATION_V2_COLUMNS): void {
+  for (const [table, statements] of Object.entries(map)) {
     const existing = tableColumns(db, table);
     for (const stmt of statements) {
-      // Extract column name after "ADD COLUMN " (and before any type/CONSTRAINT text)
       const match = stmt.match(/ADD COLUMN\s+([a-z_]+)/i);
       if (!match) continue;
       const col = match[1];
@@ -36,11 +36,8 @@ function runColumnMigrations(db: Database.Database): void {
       try {
         db.exec(stmt);
       } catch (err) {
-        // If another guard raced us (duplicate column), ignore only that case.
         const msg = (err as Error).message ?? '';
-        if (!msg.includes('duplicate column name')) {
-          throw err;
-        }
+        if (!msg.includes('duplicate column name')) throw err;
       }
     }
   }
@@ -70,6 +67,7 @@ export function runMigrations(): void {
     for (const sql of INDEXES) db.exec(sql);
     for (const sql of triggers) db.exec(sql);
     runColumnMigrations(db);
+    runColumnMigrations(db, MIGRATION_V3_COLUMNS);
   });
 
   migrate();

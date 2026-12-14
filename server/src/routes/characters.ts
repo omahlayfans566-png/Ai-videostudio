@@ -4,11 +4,19 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { getDb } from '../db/database';
+import {
+  updateBibleFields, saveReferenceImage, approveReferenceImage,
+  revokeApproval, markGenerating, markGenerationFailed,
+  buildReferencePortraitPrompt, getCharacter, getCharactersByProject,
+} from '../services/characterBible';
+import { getImageGenProvider } from '../services/providers/imageGen';
+import { createJob, completeJob, failJob } from '../services/jobs';
 import type { Character, CreateCharacterInput } from '../types';
 
 const router = Router();
 
-// Configure multer for character reference image uploads
+// ── Upload directory ──────────────────────────────────────────────────────────
+
 const UPLOADS_DIR = process.env.UPLOADS_DIR
   ? path.resolve(__dirname, '../../', process.env.UPLOADS_DIR, 'characters')
   : path.resolve(__dirname, '../../../uploads/characters');
@@ -27,140 +35,125 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB
+  limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     const allowed = ['.jpg', '.jpeg', '.png', '.webp'];
     const ext = path.extname(file.originalname).toLowerCase();
-    if (allowed.includes(ext)) {
-      cb(null, true);
-    } else {
-      cb(new Error('Only JPG, PNG and WebP images are allowed'));
-    }
+    allowed.includes(ext) ? cb(null, true) : cb(new Error('Only JPG, PNG and WebP allowed'));
   },
 });
 
-// GET /api/characters?project_id=...
+// ── List / get ────────────────────────────────────────────────────────────────
+
 router.get('/', (req: Request, res: Response) => {
-  const db = getDb();
   const { project_id } = req.query;
-
   const characters = project_id
-    ? (db
-        .prepare(`SELECT * FROM characters WHERE project_id = ? ORDER BY name`)
-        .all(project_id) as Character[])
-    : (db
-        .prepare(`SELECT * FROM characters ORDER BY name`)
-        .all() as Character[]);
-
+    ? getCharactersByProject(project_id as string)
+    : (getDb().prepare(`SELECT * FROM characters ORDER BY name`).all() as Character[]);
   res.json({ success: true, data: characters });
 });
 
-// GET /api/characters/:id
 router.get('/:id', (req: Request, res: Response) => {
-  const db = getDb();
-  const character = db
-    .prepare(`SELECT * FROM characters WHERE id = ?`)
-    .get(req.params.id) as Character | undefined;
-
-  if (!character) {
-    res.status(404).json({ success: false, error: 'Character not found' });
-    return;
-  }
-  res.json({ success: true, data: character });
+  const ch = getCharacter(req.params.id);
+  if (!ch) { res.status(404).json({ success: false, error: 'Character not found' }); return; }
+  res.json({ success: true, data: ch });
 });
 
-// POST /api/characters  (supports optional reference image)
+// ── Create ────────────────────────────────────────────────────────────────────
+
 router.post('/', upload.single('reference_image'), (req: Request, res: Response) => {
   const { project_id, name, description, appearance_notes }: CreateCharacterInput = req.body;
-
   if (!project_id || !name) {
     res.status(400).json({ success: false, error: 'project_id and name are required' });
     return;
   }
 
   const db = getDb();
-
-  // Verify project exists
   const project = db.prepare(`SELECT id FROM projects WHERE id = ?`).get(project_id);
-  if (!project) {
-    res.status(404).json({ success: false, error: 'Project not found' });
-    return;
-  }
+  if (!project) { res.status(404).json({ success: false, error: 'Project not found' }); return; }
 
   const id = uuidv4();
   const now = new Date().toISOString();
   const imagePath = req.file ? req.file.filename : null;
 
-  db.prepare(
-    `INSERT INTO characters
-       (id, project_id, name, description, reference_image_path, appearance_notes, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(id, project_id, name.trim(), description ?? null, imagePath, appearance_notes ?? null, now, now);
+  db.prepare(`
+    INSERT INTO characters
+      (id, project_id, name, description, reference_image_path, appearance_notes,
+       source, reference_image_approved, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, 'user', ?, ?, ?)
+  `).run(id, project_id, name.trim(), description ?? null, imagePath,
+    appearance_notes ?? null, imagePath ? 1 : 0, now, now);
 
-  const character = db
-    .prepare(`SELECT * FROM characters WHERE id = ?`)
-    .get(id) as Character;
-
+  const character = getCharacter(id)!;
   res.status(201).json({ success: true, data: character });
 });
 
-// PATCH /api/characters/:id  (supports reference image replacement)
+// ── Update Character Bible fields (JSON PATCH, no file) ───────────────────────
+
 router.patch('/:id', upload.single('reference_image'), (req: Request, res: Response) => {
   const db = getDb();
-  const existing = db
-    .prepare(`SELECT * FROM characters WHERE id = ?`)
-    .get(req.params.id) as Character | undefined;
+  const existing = getCharacter(req.params.id);
+  if (!existing) { res.status(404).json({ success: false, error: 'Character not found' }); return; }
 
-  if (!existing) {
-    res.status(404).json({ success: false, error: 'Character not found' });
-    return;
-  }
-
-  const fields: string[] = [];
-  const values: unknown[] = [];
-
-  if (req.body.name) { fields.push('name = ?'); values.push(req.body.name); }
-  if (req.body.description !== undefined) { fields.push('description = ?'); values.push(req.body.description); }
-  if (req.body.appearance_notes !== undefined) { fields.push('appearance_notes = ?'); values.push(req.body.appearance_notes); }
-
+  // Handle user-uploaded reference image replacement
   if (req.file) {
-    // Remove old reference image if present
-    if (existing.reference_image_path) {
-      const oldPath = path.join(UPLOADS_DIR, existing.reference_image_path);
-      if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
+    if (existing.reference_image_approved) {
+      // User explicitly uploaded a new file — treat as a confirmed replace.
+      if (existing.reference_image_path) {
+        const old = path.join(UPLOADS_DIR, existing.reference_image_path);
+        if (fs.existsSync(old)) fs.unlinkSync(old);
+      }
+    } else if (existing.reference_image_path) {
+      const old = path.join(UPLOADS_DIR, existing.reference_image_path);
+      if (fs.existsSync(old)) fs.unlinkSync(old);
     }
-    fields.push('reference_image_path = ?');
-    values.push(req.file.filename);
+
+    const now = new Date().toISOString();
+    db.prepare(`
+      UPDATE characters SET
+        reference_image_path     = ?,
+        reference_image_status   = 'ready',
+        reference_image_provider = 'user_upload',
+        reference_image_approved = 1,
+        source                   = 'user',
+        updated_at               = ?
+      WHERE id = ?
+    `).run(req.file.filename, now, req.params.id);
   }
 
-  if (fields.length === 0) {
+  // Handle Bible field updates (JSON body)
+  const bibleFields = [
+    'name', 'description', 'appearance_notes', 'age', 'skin_tone', 'facial_features',
+    'hair', 'eyes', 'body', 'clothing', 'distinguishing_marks', 'personality',
+    'voice_hint', 'visual_description',
+  ];
+  const hasBodyFields = bibleFields.some(f => req.body[f] !== undefined);
+
+  if (hasBodyFields) {
+    try {
+      updateBibleFields(req.params.id, req.body);
+    } catch (e) {
+      res.status(400).json({ success: false, error: (e as Error).message });
+      return;
+    }
+  }
+
+  if (!req.file && !hasBodyFields) {
     res.status(400).json({ success: false, error: 'No valid fields to update' });
     return;
   }
 
-  values.push(req.params.id);
-  db.prepare(`UPDATE characters SET ${fields.join(', ')} WHERE id = ?`).run(...values);
-
-  const character = db
-    .prepare(`SELECT * FROM characters WHERE id = ?`)
-    .get(req.params.id) as Character;
-
-  res.json({ success: true, data: character });
+  const updated = getCharacter(req.params.id)!;
+  res.json({ success: true, data: updated });
 });
 
-// DELETE /api/characters/:id
+// ── Delete ────────────────────────────────────────────────────────────────────
+
 router.delete('/:id', (req: Request, res: Response) => {
   const db = getDb();
-  const existing = db
-    .prepare(`SELECT * FROM characters WHERE id = ?`)
-    .get(req.params.id) as Character | undefined;
+  const existing = getCharacter(req.params.id);
+  if (!existing) { res.status(404).json({ success: false, error: 'Character not found' }); return; }
 
-  if (!existing) {
-    res.status(404).json({ success: false, error: 'Character not found' });
-    return;
-  }
-
-  // Clean up reference image
   if (existing.reference_image_path) {
     const imgPath = path.join(UPLOADS_DIR, existing.reference_image_path);
     if (fs.existsSync(imgPath)) fs.unlinkSync(imgPath);
@@ -170,4 +163,145 @@ router.delete('/:id', (req: Request, res: Response) => {
   res.json({ success: true, data: { id: req.params.id } });
 });
 
+// ── AI Reference image generation ─────────────────────────────────────────────
+
+/**
+ * POST /api/characters/:id/generate-image
+ *
+ * Generates a reference portrait using the configured image provider.
+ * Body (optional):
+ *   force_replace: boolean — required when character has an approved image
+ */
+router.post('/:id/generate-image', async (req: Request, res: Response) => {
+  const ch = getCharacter(req.params.id);
+  if (!ch) { res.status(404).json({ success: false, error: 'Character not found' }); return; }
+
+  if (ch.reference_image_approved && !req.body.force_replace) {
+    res.status(409).json({
+      success: false,
+      error: 'Character already has an approved reference image. Send force_replace:true to regenerate.',
+    });
+    return;
+  }
+
+  const provider = getImageGenProvider();
+  if (!provider.configured) {
+    res.status(503).json({
+      success: false,
+      error: provider.notConfiguredReason ?? 'Image generation provider is not configured.',
+      hint: 'Add CF_ACCOUNT_ID and CF_API_TOKEN to server/.env',
+    });
+    return;
+  }
+
+  // Retrieve art style from project
+  const db = getDb();
+  const project = db.prepare(`SELECT style FROM projects WHERE id = ?`).get(ch.project_id) as { style: string } | undefined;
+  const artStyle = project?.style ?? 'illustrated';
+
+  const prompt = buildReferencePortraitPrompt(ch, artStyle);
+
+  // Deterministic seed per character for consistency across regenerations
+  const seed = hashStrToSeed(`${ch.project_id}:${ch.name}`);
+
+  const job = createJob(ch.project_id, 'characters');
+  markGenerating(ch.id);
+
+  try {
+    const result = await provider.generateImage({
+      prompt,
+      width: 768,
+      height: 1024,
+      seed,
+      label: `character:${ch.name}`,
+    });
+
+    const updated = saveReferenceImage({
+      characterId: ch.id,
+      imageBuffer: result.buffer,
+      ext: result.ext,
+      provider: result.provider,
+      genMeta: {
+        ...result.meta,
+        seed,
+        consistency_note: provider.consistencyNote,
+      },
+      approve: false, // user must explicitly approve
+    }, req.body.force_replace === true);
+
+    completeJob(job.id, {
+      character_id: ch.id,
+      filename: updated.reference_image_path,
+      provider: result.provider,
+      model: result.model,
+      cost_neurons: result.cost,
+    });
+
+    res.json({
+      success: true,
+      data: updated,
+      consistency_note: provider.consistencyNote,
+    });
+  } catch (e) {
+    const message = (e as Error).message;
+    markGenerationFailed(ch.id);
+    failJob(job.id, message);
+    res.status(502).json({ success: false, error: `Image generation failed: ${message}` });
+  }
+});
+
+/**
+ * POST /api/characters/:id/approve-image
+ * Marks the current reference image as approved.
+ */
+router.post('/:id/approve-image', (req: Request, res: Response) => {
+  try {
+    const updated = approveReferenceImage(req.params.id);
+    res.json({ success: true, data: updated });
+  } catch (e) {
+    res.status(400).json({ success: false, error: (e as Error).message });
+  }
+});
+
+/**
+ * POST /api/characters/:id/revoke-approval
+ * Removes the approval flag so the image can be replaced.
+ */
+router.post('/:id/revoke-approval', (req: Request, res: Response) => {
+  try {
+    const updated = revokeApproval(req.params.id);
+    res.json({ success: true, data: updated });
+  } catch (e) {
+    res.status(400).json({ success: false, error: (e as Error).message });
+  }
+});
+
+// ── Provider info ─────────────────────────────────────────────────────────────
+
+router.get('/image-provider/status', (_req: Request, res: Response) => {
+  const p = getImageGenProvider();
+  res.json({
+    success: true,
+    data: {
+      name: p.name,
+      configured: p.configured,
+      notConfiguredReason: p.notConfiguredReason ?? null,
+      consistencyNote: p.consistencyNote,
+      freeQuotaNote: 'Cloudflare Workers AI: 10,000 Neurons/day free (~173 images at 1024px). Resets 00:00 UTC.',
+    },
+  });
+});
+
 export default router;
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+/** Deterministic integer seed from a string — not cryptographic, just consistent. */
+function hashStrToSeed(str: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = (h * 0x01000193) >>> 0;
+  }
+  return h % 2147483647;
+}

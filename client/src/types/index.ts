@@ -44,6 +44,11 @@ export interface Character {
   voice_hint: string | null;
   visual_description: string | null;
   source: 'ai' | 'user';
+  // M4 reference image generation tracking
+  reference_image_status: 'none' | 'generating' | 'ready' | 'failed';
+  reference_image_provider: string | null;
+  reference_image_gen_meta: string | null;
+  reference_image_approved: number; // 0 = pending, 1 = approved
 }
 
 // ─── Scene (Storyboard) ───────────────────────────────────────────────────────
@@ -191,8 +196,11 @@ export interface ProviderStatus {
   name: string;
   configured: boolean;
   notConfiguredReason: string | null;
+  consistencyNote?: string;
+  freeQuotaNote?: string;
 }
 
 export interface ProvidersInfo {
   storyAnalysis: ProviderStatus;
+  imageGeneration: ProviderStatus;
 }

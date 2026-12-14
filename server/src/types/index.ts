@@ -51,6 +51,11 @@ export interface Character {
   voice_hint: string | null;
   visual_description: string | null;
   source: 'ai' | 'user';
+  // M4 reference image generation tracking
+  reference_image_status: 'none' | 'generating' | 'ready' | 'failed';
+  reference_image_provider: string | null;
+  reference_image_gen_meta: string | null;
+  reference_image_approved: number; // 0 = not approved, 1 = approved
 }
 
 export type CreateCharacterInput = Pick<

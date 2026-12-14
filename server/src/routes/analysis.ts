@@ -8,6 +8,7 @@
 import { Router, Request, Response } from 'express';
 import { getDb } from '../db/database';
 import { getStoryAnalysisProvider } from '../services/providers/storyAnalysis';
+import { getImageGenProvider } from '../services/providers/imageGen';
 import { persistAnalysis, getProjectWithSettings, updateProjectProductionSettings } from '../services/storyboard';
 import { createJob, completeJob, failJob, latestJob } from '../services/jobs';
 import type { AudioMode, Character, Scene, StoryAnalysis, Project } from '../types';
@@ -17,6 +18,7 @@ const router = Router();
 // Provider availability (no secret material — only configured/not configured).
 router.get('/providers', (_req: Request, res: Response) => {
   const story = getStoryAnalysisProvider();
+  const image = getImageGenProvider();
   res.json({
     success: true,
     data: {
@@ -24,6 +26,13 @@ router.get('/providers', (_req: Request, res: Response) => {
         name: story.name,
         configured: story.configured,
         notConfiguredReason: story.notConfiguredReason ?? null,
+      },
+      imageGeneration: {
+        name: image.name,
+        configured: image.configured,
+        notConfiguredReason: image.notConfiguredReason ?? null,
+        consistencyNote: image.consistencyNote,
+        freeQuotaNote: 'Cloudflare Workers AI: 10,000 Neurons/day free (~173 images/day). Resets 00:00 UTC.',
       },
     },
   });

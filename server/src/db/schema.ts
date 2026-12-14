@@ -67,7 +67,6 @@ export const CREATE_VIDEO_JOBS_TABLE = `
   )
 `;
 
-/** Milestone 3+ — generic staged generation job tracking. */
 export const CREATE_GENERATION_JOBS_TABLE = `
   CREATE TABLE IF NOT EXISTS generation_jobs (
     id               TEXT PRIMARY KEY,
@@ -97,7 +96,7 @@ export const INDEXES = [
   `CREATE INDEX IF NOT EXISTS idx_gen_jobs_project   ON generation_jobs(project_id, stage)`,
 ];
 
-// ─── Migration v2 — additive columns (guarded by column existence) ───────────
+// ─── Migration v2 (M3) — additive columns ─────────────────────────────────────
 
 export const MIGRATION_V2_COLUMNS: Record<string, string[]> = {
   projects: [
@@ -111,19 +110,19 @@ export const MIGRATION_V2_COLUMNS: Record<string, string[]> = {
     `ALTER TABLE characters ADD COLUMN skin_tone          TEXT`,
     `ALTER TABLE characters ADD COLUMN facial_features    TEXT`,
     `ALTER TABLE characters ADD COLUMN hair               TEXT`,
-    `ALTER TABLE characters ADD COLUMN eyes              TEXT`,
-    `ALTER TABLE characters ADD COLUMN body              TEXT`,
+    `ALTER TABLE characters ADD COLUMN eyes               TEXT`,
+    `ALTER TABLE characters ADD COLUMN body               TEXT`,
     `ALTER TABLE characters ADD COLUMN clothing           TEXT`,
     `ALTER TABLE characters ADD COLUMN distinguishing_marks TEXT`,
     `ALTER TABLE characters ADD COLUMN personality        TEXT`,
-    `ALTER TABLE characters ADD COLUMN voice_hint        TEXT`,
+    `ALTER TABLE characters ADD COLUMN voice_hint         TEXT`,
     `ALTER TABLE characters ADD COLUMN visual_description TEXT`,
-    `ALTER TABLE characters ADD COLUMN source            TEXT NOT NULL DEFAULT 'user'`,
+    `ALTER TABLE characters ADD COLUMN source             TEXT NOT NULL DEFAULT 'user'`,
   ],
   scenes: [
     `ALTER TABLE scenes ADD COLUMN title               TEXT`,
     `ALTER TABLE scenes ADD COLUMN source_passage      TEXT`,
-    `ALTER TABLE scenes ADD COLUMN dialogue_json      TEXT`,
+    `ALTER TABLE scenes ADD COLUMN dialogue_json       TEXT`,
     `ALTER TABLE scenes ADD COLUMN characters_json     TEXT`,
     `ALTER TABLE scenes ADD COLUMN location            TEXT`,
     `ALTER TABLE scenes ADD COLUMN mood                TEXT`,
@@ -133,6 +132,17 @@ export const MIGRATION_V2_COLUMNS: Record<string, string[]> = {
     `ALTER TABLE scenes ADD COLUMN image_status        TEXT NOT NULL DEFAULT 'pending'`,
     `ALTER TABLE scenes ADD COLUMN audio_status        TEXT NOT NULL DEFAULT 'pending'`,
     `ALTER TABLE scenes ADD COLUMN approval_status     TEXT NOT NULL DEFAULT 'pending'`,
+  ],
+};
+
+// ─── Migration v3 (M4) — character reference image generation tracking ────────
+
+export const MIGRATION_V3_COLUMNS: Record<string, string[]> = {
+  characters: [
+    `ALTER TABLE characters ADD COLUMN reference_image_status   TEXT NOT NULL DEFAULT 'none'`,
+    `ALTER TABLE characters ADD COLUMN reference_image_provider TEXT`,
+    `ALTER TABLE characters ADD COLUMN reference_image_gen_meta TEXT`,
+    `ALTER TABLE characters ADD COLUMN reference_image_approved INTEGER NOT NULL DEFAULT 0`,
   ],
 };
 

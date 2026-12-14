@@ -1,0 +1,78 @@
+AI Story Video Generator — Milestone 4 Verification
+Timestamp: 2026-12-14T21:35:20.251Z
+════════════════════════════════════════════════════
+[PASS] reference_image_status column
+[PASS] reference_image_provider column
+[PASS] reference_image_gen_meta column
+[PASS] reference_image_approved column
+[PASS] GET /api/analysis/providers → 200
+[PASS] Returns imageGeneration block
+[PASS] imageGeneration has configured field
+[PASS] imageGeneration has consistencyNote
+[PASS] imageGeneration not configured (no CF keys)
+[PASS] notConfiguredReason explains both CF vars
+       CF_ACCOUNT_ID not set. CF_API_TOKEN not set. See https://dash.cloudflare.com → Workers AI to get both values.
+[PASS] GET /api/characters/image-provider/status → 200
+[PASS] Returns freeQuotaNote
+       Cloudflare Workers AI: 10,000 Neurons/day free (~173 images at 1024px). Resets 00:00 UTC.
+[PASS] Returns consistencyNote
+       FLUX.1 [schnell] generates images from text prompts only — i
+[PASS] Not configured without CF keys
+[PASS] Project created
+       217240e3-240c-45d3-ac03-ec01a5b89a99
+[PASS] POST /api/characters → 201
+[PASS] reference_image_status defaults to none
+       none
+[PASS] reference_image_approved defaults to 0
+       0
+[PASS] source defaults to user
+       user
+[PASS] PATCH Bible fields → 200
+[PASS] age saved
+       early 30s
+[PASS] skin_tone saved
+       fair
+[PASS] hair saved
+       short brown hair
+[PASS] clothing saved
+       silver plate armour with blue tabard
+[PASS] voice_hint saved
+       clear confident baritone
+[PASS] visual_description auto-rebuilt
+       Sir Roland (early 30s, fair skin, strong jaw, square face, short brown hair, bri
+[PASS] visual_description contains name
+[PASS] visual_description contains skin
+[PASS] GET character shows all Bible fields
+       early 30s
+[PASS] buildCharacterConsistencyBlock returns string
+       Sir Roland (early 30s, fair skin, strong jaw, short brown hair, bright blue eyes
+[PASS] Block contains name
+[PASS] Block contains skin tone
+[PASS] Block contains clothing
+[PASS] Block contains distinguishing mark
+[PASS] buildReferencePortraitPrompt returns string
+       illustrated art style. Character reference portrait of Sir Roland (early 30s, fa
+[PASS] Portrait prompt contains art style
+[PASS] Portrait prompt contains full block
+[PASS] Portrait prompt contains cinematic reference to full body
+[PASS] No CF keys → 503
+       status=503 body={"success":false,"error":"CF_ACCOUNT_ID not set. CF_API_TOKEN not set. See https://dash.cloudflare.com → Workers AI to g
+[PASS] Error explains CF_ACCOUNT_ID
+       Add CF_ACCOUNT_ID and CF_API_TOKEN to server/.env
+[PASS] Approve without image → 400
+       {"success":false,"error":"No reference image to approve."}
+[PASS] Revoke approval → 200
+[PASS] persistAnalysis upserts character
+       count=1
+[PASS] Bible fields survive upsert
+       Sir Roland (early 30s, fair skin, strong jaw, square face, s
+[PASS] Upserted char source still ai or user
+       user
+[PASS] Health check
+[PASS] Dashboard
+[PASS] Projects list
+[PASS] Providers (story)
+       gemini:gemini-3.5-flash-lite
+[PASS] Test project cleaned up
+════════════════════════════════════════════════════
+TOTAL: 50 | PASS: 50 | FAIL: 0
