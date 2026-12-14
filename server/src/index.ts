@@ -14,6 +14,7 @@ import projectsRouter from './routes/projects';
 import charactersRouter from './routes/characters';
 import scenesRouter from './routes/scenes';
 import dashboardRouter from './routes/dashboard';
+import videoJobsRouter from './routes/videoJobs';
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
@@ -55,6 +56,7 @@ app.use('/api/dashboard', dashboardRouter);
 app.use('/api/projects', projectsRouter);
 app.use('/api/characters', charactersRouter);
 app.use('/api/scenes', scenesRouter);
+app.use('/api/video-jobs', videoJobsRouter);
 
 // Health check
 app.get('/api/health', (_req, res) => {

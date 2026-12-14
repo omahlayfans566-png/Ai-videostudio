@@ -1,0 +1,56 @@
+AI Story Video Generator — Milestone 2 Verification
+Timestamp: 2026-12-14T16:24:39.827Z
+════════════════════════════════════════════════════
+[PASS] Health check still passing
+       {"success":true,"data":{"status":"ok","timestamp":"2026-12-14T16:24:39.738Z"}}
+[PASS] Dashboard still passing
+[PASS] POST /api/projects → 201
+[PASS] Project created with story_text
+       Chapter one.
+
+The hero sets ou
+[PASS] PATCH title + style
+       M2 Test Project (Updated)
+[PASS] POST /api/characters → 201
+[PASS] appearance_notes stored
+       Tall, dark hair, green eyes, brown leather armour, carries a wooden staff
+[PASS] reference_image_path is null (no upload)
+[PASS] PATCH character appearance_notes
+       Tall, dark hair, green eyes, silver armour
+[PASS] GET characters by project_id
+       count=1
+[PASS] POST /api/scenes → 201
+[PASS] Scene status = pending
+[PASS] POST second scene → 201
+[PASS] PATCH scene narration
+       The brave hero sets out alone.
+[PASS] GET scenes ordered by scene_order
+       count=2
+[PASS] Scene order preserved
+[PASS] POST /api/scenes/bulk → 201
+       created=3
+[PASS] Bulk creates correct count
+[PASS] PATCH /api/scenes/reorder → 200
+       count=2
+[PASS] Reorder swapped correctly
+[PASS] POST /api/video-jobs → 201
+[PASS] Job status = queued
+       queued
+[PASS] Job progress = 0
+       0
+[PASS] GET /api/video-jobs by project → 200
+       count=1
+[PASS] Duplicate active job → 409
+       {"success":false,"error":"A video job is already active for this project"}
+[PASS] Missing title → 400
+       {"success":false,"error":"title is required"}
+[PASS] Character missing project_id → 400
+       {"success":false,"error":"project_id and name are required"}
+[PASS] Bulk with empty scenes array → 400
+       {"success":false,"error":"project_id and a non-empty scenes array are required"}
+[PASS] Frontend proxies /api to backend
+       status=200
+[PASS] Delete test project
+[PASS] Delete bulk test project
+════════════════════════════════════════════════════
+TOTAL: 31 | PASS: 31 | FAIL: 0

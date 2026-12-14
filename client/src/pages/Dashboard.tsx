@@ -18,10 +18,10 @@ import type { Project } from '../types';
 
 function statusVariant(status: Project['status']): 'success' | 'warning' | 'danger' | 'default' {
   switch (status) {
-    case 'completed':  return 'success';
+    case 'completed': return 'success';
     case 'processing': return 'warning';
-    case 'failed':     return 'danger';
-    default:           return 'default';
+    case 'failed': return 'danger';
+    default: return 'default';
   }
 }
 
@@ -60,7 +60,7 @@ export default function Dashboard() {
             Overview of your AI story video projects
           </p>
         </div>
-        <Link to="/projects/new">
+        <Link to="/projects">
           <Button size="md">
             <Plus className="h-4 w-4" />
             New Project
@@ -112,7 +112,7 @@ export default function Dashboard() {
           <div className="px-6 py-12 text-center">
             <FolderOpen className="h-10 w-10 text-gray-300 mx-auto mb-3" />
             <p className="text-gray-500 text-sm">No projects yet.</p>
-            <Link to="/projects/new" className="mt-3 inline-block">
+            <Link to="/projects" className="mt-3 inline-block">
               <Button size="sm">Create your first project</Button>
             </Link>
           </div>

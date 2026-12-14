@@ -11,14 +11,13 @@ export default function App() {
   return (
     <Layout>
       <Routes>
-        <Route path="/"                 element={<Dashboard />} />
-        <Route path="/projects"         element={<Projects />} />
-        <Route path="/projects/new"     element={<ProjectDetail />} />
-        <Route path="/projects/:id"     element={<ProjectDetail />} />
-        <Route path="/characters"       element={<Characters />} />
-        <Route path="/videos"           element={<Videos />} />
-        <Route path="/settings"         element={<Settings />} />
-        <Route path="*"                 element={<div className="p-8 text-gray-500">Page not found.</div>} />
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/projects" element={<Projects />} />
+        <Route path="/projects/:id" element={<ProjectDetail />} />
+        <Route path="/characters" element={<Characters />} />
+        <Route path="/videos" element={<Videos />} />
+        <Route path="/settings" element={<Settings />} />
+        <Route path="*" element={<div className="p-8 text-gray-500">Page not found.</div>} />
       </Routes>
     </Layout>
   );
