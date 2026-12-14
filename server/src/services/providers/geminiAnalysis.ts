@@ -172,7 +172,7 @@ export function validateStoryAnalysis(parsed: unknown): StoryAnalysis {
 
 export function getGeminiStoryAnalysisProvider(): StoryAnalysisProvider {
   const apiKey = env('GEMINI_API_KEY');
-  const model = env('STORY_MODEL') ?? 'gemini-2.5-flash-lite';
+  const model = env('STORY_MODEL') ?? 'gemini-3.5-flash-lite';
 
   return {
     name: `gemini:${model}`,
