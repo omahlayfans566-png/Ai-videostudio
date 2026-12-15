@@ -5,7 +5,7 @@
 'use strict';
 
 const http = require('http');
-const fs   = require('fs');
+const fs = require('fs');
 const path = require('path');
 
 const RESULTS = [];
@@ -40,10 +40,10 @@ function req(opts, body) {
   });
 }
 
-const GET  = p     => req({ hostname:'localhost', port:3001, path:p, method:'GET' });
-const POST = (p,b) => req({ hostname:'localhost', port:3001, path:p, method:'POST' }, b);
-const PATCH= (p,b) => req({ hostname:'localhost', port:3001, path:p, method:'PATCH' }, b);
-const DEL  = p     => req({ hostname:'localhost', port:3001, path:p, method:'DELETE' });
+const GET = p => req({ hostname: 'localhost', port: 3001, path: p, method: 'GET' });
+const POST = (p, b) => req({ hostname: 'localhost', port: 3001, path: p, method: 'POST' }, b);
+const PATCH = (p, b) => req({ hostname: 'localhost', port: 3001, path: p, method: 'PATCH' }, b);
+const DEL = p => req({ hostname: 'localhost', port: 3001, path: p, method: 'DELETE' });
 
 async function run() {
   console.log('\n══════════════════════════════════════════════════');
@@ -70,9 +70,17 @@ async function run() {
     record('Returns imageGeneration block', !!r.b?.data?.imageGeneration, '');
     record('imageGeneration has configured field', typeof r.b?.data?.imageGeneration?.configured === 'boolean', '');
     record('imageGeneration has consistencyNote', typeof r.b?.data?.imageGeneration?.consistencyNote === 'string', '');
-    record('imageGeneration not configured (no CF keys)', r.b?.data?.imageGeneration?.configured === false, '');
-    record('notConfiguredReason explains both CF vars', r.b?.data?.imageGeneration?.notConfiguredReason?.includes('CF_ACCOUNT_ID') ?? false, r.b?.data?.imageGeneration?.notConfiguredReason);
-  } catch(e) { record('Providers endpoint', false, e.message); }
+    // configured reflects whether CF keys are present — either state is valid
+    const imgCfg = r.b?.data?.imageGeneration?.configured;
+    record('imageGeneration configured field is boolean', typeof imgCfg === 'boolean', `configured=${imgCfg}`);
+    if (!imgCfg) {
+      record('notConfiguredReason explains CF vars',
+        r.b?.data?.imageGeneration?.notConfiguredReason?.includes('CF_ACCOUNT_ID') ?? false,
+        r.b?.data?.imageGeneration?.notConfiguredReason);
+    } else {
+      record('imageGeneration configured with CF keys', true, `name=${r.b?.data?.imageGeneration?.name}`);
+    }
+  } catch (e) { record('Providers endpoint', false, e.message); }
 
   // ── 3. Character image-provider/status endpoint ───────────────────────────
   console.log('\n── 3. IMAGE PROVIDER STATUS ENDPOINT ──────────────');
@@ -80,9 +88,9 @@ async function run() {
     const r = await GET('/api/characters/image-provider/status');
     record('GET /api/characters/image-provider/status → 200', r.s === 200, '');
     record('Returns freeQuotaNote', typeof r.b?.data?.freeQuotaNote === 'string', r.b?.data?.freeQuotaNote);
-    record('Returns consistencyNote', typeof r.b?.data?.consistencyNote === 'string', r.b?.data?.consistencyNote?.slice(0,60));
-    record('Not configured without CF keys', r.b?.data?.configured === false, '');
-  } catch(e) { record('Image provider status', false, e.message); }
+    record('Returns consistencyNote', typeof r.b?.data?.consistencyNote === 'string', r.b?.data?.consistencyNote?.slice(0, 60));
+    record('configured field is boolean', typeof r.b?.data?.configured === 'boolean', `configured=${r.b?.data?.configured}`);
+  } catch (e) { record('Image provider status', false, e.message); }
 
   // ── 4. Bible CRUD ─────────────────────────────────────────────────────────
   console.log('\n── 4. CHARACTER BIBLE CRUD ─────────────────────────');
@@ -95,7 +103,7 @@ async function run() {
     });
     projId = rp.b?.data?.id;
     record('Project created', !!projId, projId);
-  } catch(e) { record('Create project', false, e.message); }
+  } catch (e) { record('Create project', false, e.message); }
 
   if (projId) {
     // Create character
@@ -106,33 +114,33 @@ async function run() {
       record('reference_image_status defaults to none', r.b?.data?.reference_image_status === 'none', r.b?.data?.reference_image_status);
       record('reference_image_approved defaults to 0', r.b?.data?.reference_image_approved === 0, String(r.b?.data?.reference_image_approved));
       record('source defaults to user', r.b?.data?.source === 'user', r.b?.data?.source);
-    } catch(e) { record('Create character', false, e.message); }
+    } catch (e) { record('Create character', false, e.message); }
 
     // PATCH Bible fields
     if (charId) {
       try {
         const r = await PATCH(`/api/characters/${charId}`, {
-          age:                  'early 30s',
-          skin_tone:            'fair',
-          facial_features:      'strong jaw, square face',
-          hair:                 'short brown hair',
-          eyes:                 'bright blue',
-          body:                 'tall and muscular',
-          clothing:             'silver plate armour with blue tabard',
+          age: 'early 30s',
+          skin_tone: 'fair',
+          facial_features: 'strong jaw, square face',
+          hair: 'short brown hair',
+          eyes: 'bright blue',
+          body: 'tall and muscular',
+          clothing: 'silver plate armour with blue tabard',
           distinguishing_marks: 'scar across right cheek',
-          personality:          'noble and determined',
-          voice_hint:           'clear confident baritone',
+          personality: 'noble and determined',
+          voice_hint: 'clear confident baritone',
         });
-        record('PATCH Bible fields → 200',           r.s === 200, '');
-        record('age saved',                          r.b?.data?.age === 'early 30s', r.b?.data?.age);
-        record('skin_tone saved',                    r.b?.data?.skin_tone === 'fair', r.b?.data?.skin_tone);
-        record('hair saved',                         r.b?.data?.hair === 'short brown hair', r.b?.data?.hair);
-        record('clothing saved',                     r.b?.data?.clothing?.includes('silver') ?? false, r.b?.data?.clothing);
-        record('voice_hint saved',                   r.b?.data?.voice_hint?.includes('baritone') ?? false, r.b?.data?.voice_hint);
-        record('visual_description auto-rebuilt',    !!r.b?.data?.visual_description, r.b?.data?.visual_description?.slice(0,80));
-        record('visual_description contains name',   r.b?.data?.visual_description?.includes('Sir Roland') ?? false, '');
-        record('visual_description contains skin',   r.b?.data?.visual_description?.includes('fair') ?? false, '');
-      } catch(e) { record('PATCH Bible fields', false, e.message); }
+        record('PATCH Bible fields → 200', r.s === 200, '');
+        record('age saved', r.b?.data?.age === 'early 30s', r.b?.data?.age);
+        record('skin_tone saved', r.b?.data?.skin_tone === 'fair', r.b?.data?.skin_tone);
+        record('hair saved', r.b?.data?.hair === 'short brown hair', r.b?.data?.hair);
+        record('clothing saved', r.b?.data?.clothing?.includes('silver') ?? false, r.b?.data?.clothing);
+        record('voice_hint saved', r.b?.data?.voice_hint?.includes('baritone') ?? false, r.b?.data?.voice_hint);
+        record('visual_description auto-rebuilt', !!r.b?.data?.visual_description, r.b?.data?.visual_description?.slice(0, 80));
+        record('visual_description contains name', r.b?.data?.visual_description?.includes('Sir Roland') ?? false, '');
+        record('visual_description contains skin', r.b?.data?.visual_description?.includes('fair') ?? false, '');
+      } catch (e) { record('PATCH Bible fields', false, e.message); }
     }
 
     // GET character reflects updates
@@ -140,7 +148,7 @@ async function run() {
       try {
         const r = await GET(`/api/characters/${charId}`);
         record('GET character shows all Bible fields', r.s === 200 && !!r.b?.data?.age, r.b?.data?.age);
-      } catch(e) { record('GET character', false, e.message); }
+      } catch (e) { record('GET character', false, e.message); }
     }
   }
 
@@ -168,44 +176,63 @@ async function run() {
     };
 
     const block = buildCharacterConsistencyBlock(mockChar);
-    record('buildCharacterConsistencyBlock returns string', typeof block === 'string', block.slice(0,80));
+    record('buildCharacterConsistencyBlock returns string', typeof block === 'string', block.slice(0, 80));
     record('Block contains name', block.includes('Sir Roland'), '');
     record('Block contains skin tone', block.includes('fair skin'), '');
     record('Block contains clothing', block.includes('silver plate armour'), '');
     record('Block contains distinguishing mark', block.includes('scar across right cheek'), '');
 
     const prompt = buildReferencePortraitPrompt(mockChar, 'illustrated');
-    record('buildReferencePortraitPrompt returns string', typeof prompt === 'string', prompt.slice(0,80));
+    record('buildReferencePortraitPrompt returns string', typeof prompt === 'string', prompt.slice(0, 80));
     record('Portrait prompt contains art style', prompt.includes('illustrated'), '');
     record('Portrait prompt contains full block', prompt.includes('Sir Roland'), '');
     record('Portrait prompt contains cinematic reference to full body', prompt.toLowerCase().includes('full body'), '');
-  } catch(e) { record('Consistency builder direct test', false, e.message); }
+  } catch (e) { record('Consistency builder direct test', false, e.message); }
 
-  // ── 6. Generate image → 503 when unconfigured ─────────────────────────────
-  console.log('\n── 6. IMAGE GENERATION PROTECTION ─────────────────');
+  // ── 6. Generate image — behaviour depends on CF key configuration ───────────
+  console.log('\n── 6. IMAGE GENERATION TEST ────────────────────────');
   if (charId) {
     try {
       const r = await POST(`/api/characters/${charId}/generate-image`, {});
-      record('No CF keys → 503', r.s === 503, `status=${r.s} body=${r.raw.slice(0,120)}`);
-      record('Error explains CF_ACCOUNT_ID', r.b?.error?.includes('CF_ACCOUNT_ID') ?? r.b?.hint?.includes('CF_ACCOUNT_ID') ?? false,
-        r.b?.hint ?? r.b?.error);
-    } catch(e) { record('Generate image unconfigured', false, e.message); }
+      if (r.s === 503) {
+        // CF keys not configured — expected in CI environments
+        record('503 returned when CF not configured', true, r.b?.error?.slice(0, 80));
+        record('Error explains CF setup', r.b?.error?.includes('CF_ACCOUNT_ID') ?? r.b?.hint?.includes('CF_ACCOUNT_ID') ?? false, r.b?.hint ?? r.b?.error);
+      } else if (r.s === 200) {
+        // CF keys ARE configured — image was generated
+        record('Image generated successfully (CF configured)', true, `path=${r.b?.data?.reference_image_path}`);
+        record('reference_image_status = ready', r.b?.data?.reference_image_status === 'ready', r.b?.data?.reference_image_status);
+        record('reference_image_provider = cloudflare', r.b?.data?.reference_image_provider === 'cloudflare', r.b?.data?.reference_image_provider);
+      } else {
+        record('Generate image endpoint responds', false, `unexpected status ${r.s}: ${r.raw.slice(0, 120)}`);
+      }
+    } catch (e) { record('Generate image', false, e.message); }
   }
 
-  // ── 7. Approve/revoke protection ──────────────────────────────────────────
+  // ── 7. Approve/revoke ────────────────────────────────────────────────────
   console.log('\n── 7. APPROVE / REVOKE ─────────────────────────────');
   if (charId) {
-    try {
-      // Can't approve without an image
-      const r = await POST(`/api/characters/${charId}/approve-image`, {});
-      record('Approve without image → 400', r.s === 400, r.raw.slice(0,80));
-    } catch(e) { record('Approve without image', false, e.message); }
+    // Get current character state first
+    const chState = await GET(`/api/characters/${charId}`);
+    const hasImage = !!chState.b?.data?.reference_image_path;
+
+    if (!hasImage) {
+      try {
+        const r = await POST(`/api/characters/${charId}/approve-image`, {});
+        record('Approve without image → 400', r.s === 400, r.raw.slice(0, 80));
+      } catch (e) { record('Approve without image', false, e.message); }
+    } else {
+      // Image exists (CF generated it in section 6) — approve should work
+      try {
+        const r = await POST(`/api/characters/${charId}/approve-image`, {});
+        record('Approve existing image → 200', r.s === 200, `approved=${r.b?.data?.reference_image_approved}`);
+      } catch (e) { record('Approve with image', false, e.message); }
+    }
 
     try {
-      // Revoke on unapproved is fine (no-op)
       const r = await POST(`/api/characters/${charId}/revoke-approval`, {});
       record('Revoke approval → 200', r.s === 200, '');
-    } catch(e) { record('Revoke approval', false, e.message); }
+    } catch (e) { record('Revoke approval', false, e.message); }
   }
 
   // ── 8. Bible upsert from analysis (direct storyboard service) ────────────
@@ -236,10 +263,10 @@ async function run() {
 
       const { characters } = persistAnalysis(projId, mockAnalysis);
       record('persistAnalysis upserts character', characters.length === 1, `count=${characters.length}`);
-      record('Bible fields survive upsert', !!characters[0]?.visual_description, characters[0]?.visual_description?.slice(0,60));
+      record('Bible fields survive upsert', !!characters[0]?.visual_description, characters[0]?.visual_description?.slice(0, 60));
       // The existing user-created char should be updated (same name, same project)
-      record('Upserted char source still ai or user', ['ai','user'].includes(characters[0]?.source), characters[0]?.source);
-    } catch(e) { record('persistAnalysis upsert test', false, e.message); }
+      record('Upserted char source still ai or user', ['ai', 'user'].includes(characters[0]?.source), characters[0]?.source);
+    } catch (e) { record('persistAnalysis upsert test', false, e.message); }
   }
 
   // ── 9. M1+M2+M3 regression ───────────────────────────────────────────────
@@ -253,17 +280,17 @@ async function run() {
     record('Projects list', p.s === 200, '');
     const prov = await GET('/api/analysis/providers');
     record('Providers (story)', prov.b?.data?.storyAnalysis?.name?.includes('gemini') ?? false, prov.b?.data?.storyAnalysis?.name);
-  } catch(e) { record('Regression', false, e.message); }
+  } catch (e) { record('Regression', false, e.message); }
 
   // ── Cleanup ───────────────────────────────────────────────────────────────
   if (projId) {
-    await DEL(`/api/projects/${projId}`).catch(() => {});
+    await DEL(`/api/projects/${projId}`).catch(() => { });
     record('Test project cleaned up', true, '');
   }
 
   // ── Summary ───────────────────────────────────────────────────────────────
   console.log('\n══════════════════════════════════════════════════');
-  console.log(`  ${PASS} PASS  |  ${FAIL} FAIL  |  ${PASS+FAIL} total`);
+  console.log(`  ${PASS} PASS  |  ${FAIL} FAIL  |  ${PASS + FAIL} total`);
   console.log('══════════════════════════════════════════════════\n');
 
   const report = [
@@ -272,7 +299,7 @@ async function run() {
     '═'.repeat(52),
     ...RESULTS,
     '═'.repeat(52),
-    `TOTAL: ${PASS+FAIL} | PASS: ${PASS} | FAIL: ${FAIL}`,
+    `TOTAL: ${PASS + FAIL} | PASS: ${PASS} | FAIL: ${FAIL}`,
   ].join('\n');
   fs.writeFileSync(path.join(__dirname, '..', 'verify-m4-results.txt'), report);
   console.log('Results saved to verify-m4-results.txt');

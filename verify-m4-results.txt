@@ -1,5 +1,5 @@
 AI Story Video Generator — Milestone 4 Verification
-Timestamp: 2026-12-14T21:35:20.251Z
+Timestamp: 2026-12-15T09:16:15.459Z
 ════════════════════════════════════════════════════
 [PASS] reference_image_status column
 [PASS] reference_image_provider column
@@ -9,17 +9,19 @@ Timestamp: 2026-12-14T21:35:20.251Z
 [PASS] Returns imageGeneration block
 [PASS] imageGeneration has configured field
 [PASS] imageGeneration has consistencyNote
-[PASS] imageGeneration not configured (no CF keys)
-[PASS] notConfiguredReason explains both CF vars
-       CF_ACCOUNT_ID not set. CF_API_TOKEN not set. See https://dash.cloudflare.com → Workers AI to get both values.
+[PASS] imageGeneration configured field is boolean
+       configured=true
+[PASS] imageGeneration configured with CF keys
+       name=cloudflare:@cf/black-forest-labs/flux-1-schnell
 [PASS] GET /api/characters/image-provider/status → 200
 [PASS] Returns freeQuotaNote
        Cloudflare Workers AI: 10,000 Neurons/day free (~173 images at 1024px). Resets 00:00 UTC.
 [PASS] Returns consistencyNote
-       FLUX.1 [schnell] generates images from text prompts only — i
-[PASS] Not configured without CF keys
+       FLUX.1 [schnell] is text-to-image only — it has no reference
+[PASS] configured field is boolean
+       configured=true
 [PASS] Project created
-       217240e3-240c-45d3-ac03-ec01a5b89a99
+       d1630402-11cd-4d1a-8a06-9e8ad1580746
 [PASS] POST /api/characters → 201
 [PASS] reference_image_status defaults to none
        none
@@ -55,12 +57,14 @@ Timestamp: 2026-12-14T21:35:20.251Z
 [PASS] Portrait prompt contains art style
 [PASS] Portrait prompt contains full block
 [PASS] Portrait prompt contains cinematic reference to full body
-[PASS] No CF keys → 503
-       status=503 body={"success":false,"error":"CF_ACCOUNT_ID not set. CF_API_TOKEN not set. See https://dash.cloudflare.com → Workers AI to g
-[PASS] Error explains CF_ACCOUNT_ID
-       Add CF_ACCOUNT_ID and CF_API_TOKEN to server/.env
-[PASS] Approve without image → 400
-       {"success":false,"error":"No reference image to approve."}
+[PASS] Image generated successfully (CF configured)
+       path=19b347ea-d60b-455d-b1f0-39a616630383.jpg
+[PASS] reference_image_status = ready
+       ready
+[PASS] reference_image_provider = cloudflare
+       cloudflare
+[PASS] Approve existing image → 200
+       approved=1
 [PASS] Revoke approval → 200
 [PASS] persistAnalysis upserts character
        count=1
@@ -75,4 +79,4 @@ Timestamp: 2026-12-14T21:35:20.251Z
        gemini:gemini-3.5-flash-lite
 [PASS] Test project cleaned up
 ════════════════════════════════════════════════════
-TOTAL: 50 | PASS: 50 | FAIL: 0
+TOTAL: 51 | PASS: 51 | FAIL: 0
