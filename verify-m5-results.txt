@@ -1,0 +1,89 @@
+AI Story Video Generator — Milestone 5 Verification
+Timestamp: 2026-12-15T20:59:52.124Z
+Live API tests: 13/13 passed
+════════════════════════════════════════════════════
+[PASS] GET /api/illustrations/provider → 200
+[PASS] Provider name contains cloudflare
+       cloudflare:@cf/black-forest-labs/flux-1-schnell
+[PASS] Provider configured:true
+[PASS] freeQuotaNote present
+       Cloudflare Workers AI: 10,000 Neurons/day free (~173 images/
+[PASS] consistencyNote present
+       FLUX.1 [schnell] is text-to-image only — it has no reference
+[PASS] buildSceneImagePrompt returns string
+       illustrated art style. Location: Cape Morrow cliffside. Wide shot of a craggy cliff path at night. O
+[PASS] Prompt contains art style
+[PASS] Prompt contains location
+[PASS] Prompt contains visual description
+[PASS] Prompt contains image prompt
+[PASS] Prompt contains character bible block
+[PASS] Prompt contains character appearance details
+[PASS] Prompt contains mood
+[PASS] Prompt contains camera notes
+[PASS] Prompt contains 16:9 widescreen
+[PASS] Bible block excluded when char not in scene
+       prompt snippet: anime art style. Location: Cape Morrow cliffside. A throne room with a queen. An elderly man climbin
+[PASS] [LIVE] [LIVE] Project created
+       8491436b-2624-475e-b615-1a72987ce5d8
+[PASS] [LIVE] [LIVE] Story analysis → 200
+       chars=3 scenes=9
+[PASS] [LIVE] [LIVE] Scenes created by analysis
+       count=9
+[PASS] [LIVE] [LIVE] First scene has image_prompt
+       Illustrated storybook art style. A tall stone lighthouse tow
+[PASS] [LIVE] [LIVE] Characters have Bible fields
+       Old Thomas: age late 60s, weathered and tanned skin, deep wr
+[PASS] GET /api/illustrations/projects/:id/status → 200
+[PASS] Returns scenes array
+       count=9
+[PASS] Returns summary object
+       {"total":9,"pending":9,"ready":0,"failed":0,"approved":0,"generating":0}
+[PASS] summary.pending > 0
+       9
+[PASS] summary.ready = 0 initially
+       0
+[PASS] Scene has _prompt_preview
+       illustrated art style. Location: Cape Morrow Lighthouse Top.
+[PASS] [LIVE] [LIVE] Single scene generate → 200
+       status=200 elapsed=5.4s
+[PASS] [LIVE] [LIVE] Scene image_status = ready
+       ready
+[PASS] [LIVE] [LIVE] image_path set
+       7f85bcb9-b806-4cfe-963a-1a56bb56795f.jpg
+[PASS] [LIVE] [LIVE] approval_status = pending
+       pending
+[PASS] [LIVE] [LIVE] consistency_note returned
+       FLUX.1 [schnell] is text-to-image only — it has no reference
+[PASS] [LIVE] [LIVE] prompt returned
+       len=1411
+[PASS] [LIVE] [LIVE] Image file saved to disk
+       C:\Users\DELL\OneDrive\Desktop\web dev\Ai-studio-assitant\uploads\scenes\7f85bcb9-b806-4cfe-963a-1a56bb56795f.jpg (547.6KB)
+[PASS] [LIVE] [LIVE] Image file is a valid JPEG
+       547.6KB
+[PASS] Approve scene image → 200
+[PASS] approval_status = approved
+       approved
+[PASS] Approve twice is idempotent
+[PASS] Reject → 200
+[PASS] approval_status = rejected after reject
+       rejected
+[PASS] Approved scene skipped without force
+       skipped=true
+[PASS] GET /prompt-preview → 200
+[PASS] Returns prompt string
+       len=1411
+[PASS] Prompt length > 100 chars
+       1411
+[PASS] Prompt contains 16:9
+[PASS] Status for missing project → 404
+[PASS] Batch generate missing project → 404
+[PASS] Single generate missing scene → 404
+[PASS] Health
+[PASS] Dashboard
+[PASS] Analysis providers
+[PASS] Gemini configured
+[PASS] Cloudflare configured
+[PASS] Character image provider
+[PASS] Test project cleaned up
+════════════════════════════════════════════════════
+TOTAL: 55 | PASS: 55 | FAIL: 0

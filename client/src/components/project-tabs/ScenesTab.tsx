@@ -1,13 +1,32 @@
+/**
+ * ScenesTab — Milestone 5
+ *
+ * Preserves all M2 functionality (manual edit, reorder, auto-split).
+ * Adds M5 scene illustration generation:
+ *   - "Generate All Illustrations" batch button
+ *   - Per-scene generate / regenerate / approve / reject controls
+ *   - Scene image preview with approval status badge
+ *   - Prompt preview (expandable)
+ *   - Honest provider and consistency notes
+ *   - Progress counter during batch generation
+ */
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Clapperboard, Plus, Trash2, Pencil, Loader2,
   ChevronUp, ChevronDown, Scissors, Check, X, Info,
+  Wand2, Image, AlertTriangle, Eye, EyeOff,
+  ShieldCheck, RefreshCw, ThumbsUp, ThumbsDown, Sparkles,
 } from 'lucide-react';
 import {
   fetchScenes, createScene, updateScene, deleteScene,
   bulkCreateScenes, reorderScenes,
 } from '../../api/scenes';
+import {
+  fetchIllustrationStatus, generateAllIllustrations,
+  generateSingleSceneImage, approveSceneImage, rejectSceneImage,
+  fetchIllustrationProvider,
+} from '../../api/illustrations';
 import Button from '../ui/Button';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { Input, Textarea } from '../ui/Input';
@@ -16,74 +35,45 @@ import type { Project, Scene } from '../../types';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-/** Estimated seconds per scene based on average narration reading speed (120 wpm). */
 function estimateDuration(scenes: Scene[]): number {
-  const totalWords = scenes.reduce((sum, s) => {
-    return sum + s.narration_text.trim().split(/\s+/).filter(Boolean).length;
-  }, 0);
-  return Math.round((totalWords / 120) * 60); // 120 words per minute
+  const words = scenes.reduce((s, sc) =>
+    s + sc.narration_text.trim().split(/\s+/).filter(Boolean).length, 0);
+  return Math.round((words / 120) * 60);
 }
 
-function formatDuration(seconds: number): string {
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return m > 0 ? `${m}m ${s}s` : `${s}s`;
+function formatDuration(s: number): string {
+  const m = Math.floor(s / 60); const sec = s % 60;
+  return m > 0 ? `${m}m ${sec}s` : `${sec}s`;
 }
 
-/**
- * Basic scene splitter — splits story text into scenes by paragraph.
- * Paragraphs shorter than MIN_WORDS are merged with the previous one.
- * This is explicit rule-based splitting, NOT AI-powered story understanding.
- */
-const MIN_WORDS_PER_SCENE = 10;
-
-function splitIntoScenes(storyText: string): Array<{ narration_text: string; image_prompt: string }> {
-  const paragraphs = storyText
-    .split(/\n{2,}/)
-    .map(p => p.replace(/\n/g, ' ').trim())
-    .filter(p => p.length > 0);
-
+const MIN_WORDS = 10;
+function splitIntoScenes(text: string): Array<{ narration_text: string; image_prompt: string }> {
+  const paras = text.split(/\n{2,}/).map(p => p.replace(/\n/g, ' ').trim()).filter(Boolean);
   const merged: string[] = [];
-  let buffer = '';
-
-  for (const para of paragraphs) {
-    const wordCount = para.split(/\s+/).filter(Boolean).length;
-    if (buffer === '') {
-      buffer = para;
-    } else if (wordCount < MIN_WORDS_PER_SCENE) {
-      buffer += ' ' + para;
-    } else {
-      merged.push(buffer);
-      buffer = para;
-    }
+  let buf = '';
+  for (const p of paras) {
+    if (!buf) { buf = p; continue; }
+    if (p.split(/\s+/).length < MIN_WORDS) buf += ' ' + p;
+    else { merged.push(buf); buf = p; }
   }
-  if (buffer) merged.push(buffer);
-
-  return merged.map(text => ({
-    narration_text: text,
-    image_prompt:   '', // user fills this in
-  }));
+  if (buf) merged.push(buf);
+  return merged.map(t => ({ narration_text: t, image_prompt: '' }));
 }
 
-// ─── Status badge ─────────────────────────────────────────────────────────────
-
-const STATUS_LABEL: Record<Scene['status'], string> = {
-  pending:          'Pending',
-  generating_image: 'Generating image',
-  generating_audio: 'Generating audio',
-  ready:            'Ready',
-  failed:           'Failed',
+const IMG_STATUS_COLOR: Record<string, string> = {
+  pending: 'bg-gray-100 text-gray-500',
+  generating_image: 'bg-blue-100 text-blue-700',
+  ready: 'bg-green-100 text-green-700',
+  failed: 'bg-red-100 text-red-700',
 };
 
-const STATUS_COLOR: Record<Scene['status'], string> = {
-  pending:          'bg-gray-100  text-gray-600',
-  generating_image: 'bg-blue-100  text-blue-700',
-  generating_audio: 'bg-purple-100 text-purple-700',
-  ready:            'bg-green-100 text-green-700',
-  failed:           'bg-red-100   text-red-700',
+const APPROVAL_BADGE: Record<string, { color: string; label: string }> = {
+  pending: { color: 'bg-yellow-100 text-yellow-700', label: 'Awaiting review' },
+  approved: { color: 'bg-green-100  text-green-700', label: 'Approved' },
+  rejected: { color: 'bg-red-100    text-red-700', label: 'Rejected' },
 };
 
-// ─── Scene row (view + inline edit) ──────────────────────────────────────────
+// ─── Scene row ────────────────────────────────────────────────────────────────
 
 interface SceneRowProps {
   scene: Scene;
@@ -94,12 +84,56 @@ interface SceneRowProps {
   onDelete: () => void;
   onSave: (narration: string, prompt: string) => void;
   isSaving: boolean;
+  projectId: string;
 }
 
-function SceneRow({ scene, index, total, onMoveUp, onMoveDown, onDelete, onSave, isSaving }: SceneRowProps) {
-  const [editing,   setEditing]   = useState(false);
+function SceneRow({ scene, index, total, onMoveUp, onMoveDown, onDelete, onSave, isSaving, projectId }: SceneRowProps) {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  const [editing, setEditing] = useState(false);
   const [narration, setNarration] = useState(scene.narration_text);
-  const [prompt,    setPrompt]    = useState(scene.image_prompt ?? '');
+  const [prompt, setPrompt] = useState(scene.image_prompt ?? '');
+  const [showPrompt, setShowPrompt] = useState(false);
+  const [confirmRegen, setConfirmRegen] = useState(false);
+
+  const imgSrc = scene.image_path ? `/uploads/scenes/${scene.image_path}` : null;
+  const isGenerating = scene.image_status === 'generating_image';
+
+  const genMutation = useMutation({
+    mutationFn: (force: boolean) => generateSingleSceneImage(scene.id, force),
+    onSuccess: ({ scene: updated, consistency_note }) => {
+      queryClient.setQueryData(['scenes', projectId], (old: Scene[] = []) =>
+        old.map(s => s.id === updated.id ? updated : s));
+      queryClient.invalidateQueries({ queryKey: ['illustration-status', projectId] });
+      toast.success(`Scene ${index + 1} illustrated.`);
+      if (consistency_note) toast.info(consistency_note.slice(0, 100) + '…');
+      setConfirmRegen(false);
+    },
+    onError: (e: Error) => toast.error(`Scene ${index + 1}: ${e.message}`),
+  });
+
+  const approveMutation = useMutation({
+    mutationFn: () => approveSceneImage(scene.id),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['scenes', projectId], (old: Scene[] = []) =>
+        old.map(s => s.id === updated.id ? updated : s));
+      queryClient.invalidateQueries({ queryKey: ['illustration-status', projectId] });
+      toast.success(`Scene ${index + 1} approved.`);
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const rejectMutation = useMutation({
+    mutationFn: () => rejectSceneImage(scene.id),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['scenes', projectId], (old: Scene[] = []) =>
+        old.map(s => s.id === updated.id ? updated : s));
+      queryClient.invalidateQueries({ queryKey: ['illustration-status', projectId] });
+      toast.info(`Scene ${index + 1} marked for regeneration.`);
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
 
   function handleSave() {
     if (!narration.trim()) return;
@@ -107,145 +141,183 @@ function SceneRow({ scene, index, total, onMoveUp, onMoveDown, onDelete, onSave,
     setEditing(false);
   }
 
-  function handleDiscard() {
-    setNarration(scene.narration_text);
-    setPrompt(scene.image_prompt ?? '');
-    setEditing(false);
+  function handleGenerate() {
+    if (scene.approval_status === 'approved') { setConfirmRegen(true); return; }
+    genMutation.mutate(false);
   }
 
+  const approvalBadge = APPROVAL_BADGE[scene.approval_status] ?? APPROVAL_BADGE.pending;
+
   return (
-    <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-      {/* Scene header */}
-      <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-100 bg-gray-50">
-        <span className="text-xs font-bold text-gray-400 w-6 text-center flex-shrink-0">
-          {index + 1}
-        </span>
-        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${STATUS_COLOR[scene.status]}`}>
-          {STATUS_LABEL[scene.status]}
-        </span>
-        <div className="flex items-center gap-1 ml-auto">
-          <button
-            onClick={onMoveUp}
-            disabled={index === 0}
-            className="p-1 rounded text-gray-400 hover:text-gray-700 disabled:opacity-30 disabled:cursor-not-allowed"
-            title="Move up"
-          >
-            <ChevronUp className="h-4 w-4" />
-          </button>
-          <button
-            onClick={onMoveDown}
-            disabled={index === total - 1}
-            className="p-1 rounded text-gray-400 hover:text-gray-700 disabled:opacity-30 disabled:cursor-not-allowed"
-            title="Move down"
-          >
-            <ChevronDown className="h-4 w-4" />
-          </button>
-          {!editing && (
-            <button
-              onClick={() => setEditing(true)}
-              className="p-1 rounded text-gray-400 hover:text-brand-600"
-              title="Edit scene"
-            >
-              <Pencil className="h-4 w-4" />
-            </button>
+    <>
+      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+        {/* Header */}
+        <div className="flex items-center gap-2 px-4 py-2.5 border-b border-gray-100 bg-gray-50">
+          <span className="text-xs font-bold text-gray-400 w-5 flex-shrink-0 text-center">{index + 1}</span>
+
+          <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${IMG_STATUS_COLOR[scene.image_status] ?? IMG_STATUS_COLOR.pending}`}>
+            {scene.image_status === 'generating_image' ? 'Generating…' : scene.image_status}
+          </span>
+
+          {imgSrc && (
+            <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${approvalBadge.color}`}>
+              {approvalBadge.label}
+            </span>
           )}
-          <button
-            onClick={onDelete}
-            className="p-1 rounded text-gray-400 hover:text-red-600"
-            title="Delete scene"
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
+
+          <div className="flex items-center gap-0.5 ml-auto">
+            <button onClick={onMoveUp} disabled={index === 0} title="Move up"
+              className="p-1 rounded text-gray-400 hover:text-gray-700 disabled:opacity-30">
+              <ChevronUp className="h-3.5 w-3.5" />
+            </button>
+            <button onClick={onMoveDown} disabled={index === total - 1} title="Move down"
+              className="p-1 rounded text-gray-400 hover:text-gray-700 disabled:opacity-30">
+              <ChevronDown className="h-3.5 w-3.5" />
+            </button>
+            {!editing && (
+              <button onClick={() => setEditing(true)} title="Edit"
+                className="p-1 rounded text-gray-400 hover:text-brand-600">
+                <Pencil className="h-3.5 w-3.5" />
+              </button>
+            )}
+            <button onClick={onDelete} title="Delete"
+              className="p-1 rounded text-gray-400 hover:text-red-600">
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex gap-0">
+          {/* Illustration panel */}
+          <div className="w-40 flex-shrink-0 bg-gray-100 flex items-center justify-center overflow-hidden min-h-[88px] relative">
+            {isGenerating || genMutation.isPending ? (
+              <div className="flex flex-col items-center gap-1 p-3">
+                <Loader2 className="h-5 w-5 animate-spin text-brand-500" />
+                <span className="text-xs text-gray-400">Generating…</span>
+              </div>
+            ) : imgSrc ? (
+              <>
+                <img src={imgSrc} alt={`Scene ${index + 1}`} className="w-full h-full object-cover" />
+                {scene.approval_status === 'approved' && (
+                  <div className="absolute top-1 left-1 bg-green-600 rounded-full p-0.5">
+                    <ShieldCheck className="h-3 w-3 text-white" />
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="flex flex-col items-center gap-1 p-3 text-gray-300">
+                <Image className="h-6 w-6" />
+                <span className="text-xs">No image</span>
+              </div>
+            )}
+          </div>
+
+          {/* Content panel */}
+          <div className="flex-1 p-3 flex flex-col gap-2">
+            {editing ? (
+              <>
+                <Textarea label="Narration" value={narration}
+                  onChange={e => setNarration(e.target.value)} rows={3} required />
+                <Input label="Image prompt" value={prompt}
+                  onChange={e => setPrompt(e.target.value)}
+                  placeholder="Describe the scene for illustration…" />
+                <div className="flex justify-end gap-2">
+                  <Button variant="secondary" size="sm" onClick={() => { setNarration(scene.narration_text); setPrompt(scene.image_prompt ?? ''); setEditing(false); }} disabled={isSaving}>
+                    <X className="h-3 w-3" /> Discard
+                  </Button>
+                  <Button size="sm" onClick={handleSave} loading={isSaving} disabled={!narration.trim()}>
+                    <Check className="h-3 w-3" /> Save
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                {scene.title && <p className="text-xs font-semibold text-gray-700">{scene.title}</p>}
+                <p className="text-xs text-gray-600 leading-relaxed line-clamp-3">{scene.narration_text}</p>
+
+                {/* Prompt preview toggle */}
+                {scene.image_prompt && (
+                  <button onClick={() => setShowPrompt(!showPrompt)}
+                    className="flex items-center gap-1 text-xs text-gray-400 hover:text-gray-600 self-start">
+                    {showPrompt ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                    {showPrompt ? 'Hide prompt' : 'Show prompt'}
+                  </button>
+                )}
+                {showPrompt && scene.image_prompt && (
+                  <p className="text-xs text-gray-500 font-mono bg-gray-50 rounded px-2 py-1.5 leading-relaxed line-clamp-4">
+                    {scene.image_prompt}
+                  </p>
+                )}
+
+                {/* Illustration action row */}
+                <div className="flex flex-wrap gap-1.5 mt-auto pt-1">
+                  <Button variant="ghost" size="sm" onClick={handleGenerate}
+                    loading={genMutation.isPending}
+                    className="text-brand-600 hover:bg-brand-50 text-xs"
+                    title={imgSrc ? 'Regenerate illustration' : 'Generate illustration'}>
+                    {imgSrc ? <RefreshCw className="h-3 w-3" /> : <Wand2 className="h-3 w-3" />}
+                    {imgSrc ? 'Regen' : 'Generate'}
+                  </Button>
+
+                  {imgSrc && scene.approval_status !== 'approved' && (
+                    <Button variant="ghost" size="sm"
+                      onClick={() => approveMutation.mutate()} loading={approveMutation.isPending}
+                      className="text-green-600 hover:bg-green-50 text-xs">
+                      <ThumbsUp className="h-3 w-3" /> Approve
+                    </Button>
+                  )}
+
+                  {imgSrc && scene.approval_status === 'approved' && (
+                    <Button variant="ghost" size="sm"
+                      onClick={() => rejectMutation.mutate()} loading={rejectMutation.isPending}
+                      className="text-yellow-600 hover:bg-yellow-50 text-xs">
+                      <ThumbsDown className="h-3 w-3" /> Reject
+                    </Button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Scene body */}
-      <div className="p-4 flex flex-col gap-3">
-        {editing ? (
-          <>
-            <Textarea
-              label="Narration text"
-              value={narration}
-              onChange={e => setNarration(e.target.value)}
-              rows={4}
-              required
-            />
-            <Input
-              label="Image prompt"
-              value={prompt}
-              onChange={e => setPrompt(e.target.value)}
-              placeholder="Describe the scene image for illustration…"
-            />
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" size="sm" onClick={handleDiscard} disabled={isSaving}>
-                <X className="h-3.5 w-3.5" /> Discard
-              </Button>
-              <Button size="sm" onClick={handleSave} loading={isSaving} disabled={!narration.trim()}>
-                <Check className="h-3.5 w-3.5" /> Save
-              </Button>
-            </div>
-          </>
-        ) : (
-          <>
-            <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">
-              {scene.narration_text}
-            </p>
-            {scene.image_prompt && (
-              <div className="bg-gray-50 rounded-lg px-3 py-2">
-                <p className="text-xs text-gray-400 font-medium mb-0.5">Image prompt</p>
-                <p className="text-xs text-gray-600">{scene.image_prompt}</p>
-              </div>
-            )}
-          </>
-        )}
-      </div>
-    </div>
+      <ConfirmDialog
+        open={confirmRegen}
+        title="Regenerate approved illustration?"
+        message={`Scene ${index + 1} already has an approved illustration. Regenerating will replace it.`}
+        confirmLabel="Regenerate"
+        variant="warning"
+        onConfirm={() => genMutation.mutate(true)}
+        onCancel={() => setConfirmRegen(false)}
+        isConfirming={genMutation.isPending}
+      />
+    </>
   );
 }
 
 // ─── Auto-split preview ───────────────────────────────────────────────────────
 
-interface SplitPreviewProps {
-  storyText: string;
-  onConfirm: (scenes: Array<{ narration_text: string; image_prompt: string }>) => void;
-  onCancel: () => void;
-  isCreating: boolean;
-}
-
-function SplitPreview({ storyText, onConfirm, onCancel, isCreating }: SplitPreviewProps) {
+function SplitPreview({ storyText, onConfirm, onCancel, isCreating }:
+  { storyText: string; onConfirm: (s: Array<{ narration_text: string; image_prompt: string }>) => void; onCancel: () => void; isCreating: boolean }) {
   const preview = splitIntoScenes(storyText);
-
   return (
     <div className="flex flex-col gap-4">
-      {/* Disclaimer */}
       <div className="flex gap-2 bg-blue-50 border border-blue-200 rounded-lg px-4 py-3">
         <Info className="h-4 w-4 text-blue-500 flex-shrink-0 mt-0.5" />
-        <p className="text-xs text-blue-700 leading-relaxed">
-          <strong>Basic paragraph splitting</strong> — this splits your story into scenes by
-          paragraph breaks. It is rule-based, not AI-powered. Each scene can be edited
-          individually after creation.
-        </p>
+        <p className="text-xs text-blue-700"><strong>Basic paragraph splitting</strong> — rule-based, not AI-powered. Use Story Analysis for intelligent scene division.</p>
       </div>
-
-      <p className="text-sm text-gray-600">
-        Your story will be split into <strong>{preview.length} scene{preview.length !== 1 ? 's' : ''}</strong>.
-        Review below, then confirm to create them.
-      </p>
-
-      <div className="max-h-72 overflow-y-auto flex flex-col gap-2 pr-1">
+      <p className="text-sm text-gray-600">Will create <strong>{preview.length} scene{preview.length !== 1 ? 's' : ''}</strong>.</p>
+      <div className="max-h-64 overflow-y-auto flex flex-col gap-2">
         {preview.map((s, i) => (
           <div key={i} className="bg-gray-50 rounded-lg px-3 py-2 border border-gray-200">
             <p className="text-xs font-bold text-gray-400 mb-1">Scene {i + 1}</p>
-            <p className="text-sm text-gray-700 line-clamp-3">{s.narration_text}</p>
+            <p className="text-sm text-gray-700 line-clamp-2">{s.narration_text}</p>
           </div>
         ))}
       </div>
-
-      <div className="flex justify-end gap-3 pt-2 border-t border-gray-100">
+      <div className="flex justify-end gap-3 border-t border-gray-100 pt-2">
         <Button variant="secondary" onClick={onCancel} disabled={isCreating}>Cancel</Button>
-        <Button onClick={() => onConfirm(preview)} loading={isCreating}>
-          Create {preview.length} scenes
-        </Button>
+        <Button onClick={() => onConfirm(preview)} loading={isCreating}>Create {preview.length} scenes</Button>
       </div>
     </div>
   );
@@ -253,36 +325,41 @@ function SplitPreview({ storyText, onConfirm, onCancel, isCreating }: SplitPrevi
 
 // ─── Main tab ─────────────────────────────────────────────────────────────────
 
-interface ScenesTabProps {
-  project: Project;
-}
-
-export default function ScenesTab({ project }: ScenesTabProps) {
+export default function ScenesTab({ project }: { project: Project }) {
   const queryClient = useQueryClient();
   const { toasts, toast, dismiss } = useToast();
 
-  const [deleteTarget,  setDeleteTarget]  = useState<Scene | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Scene | null>(null);
   const [showSplitPreview, setShowSplitPreview] = useState(false);
-  const [savingId,      setSavingId]      = useState<string | null>(null);
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [showProviderInfo, setShowProviderInfo] = useState(false);
+  const [batchRunning, setBatchRunning] = useState(false);
 
   const { data: scenes = [], isLoading } = useQuery({
     queryKey: ['scenes', project.id],
     queryFn: () => fetchScenes(project.id),
+    refetchInterval: batchRunning ? 3000 : false,
+  });
+
+  const { data: illustrationStatus } = useQuery({
+    queryKey: ['illustration-status', project.id],
+    queryFn: () => fetchIllustrationStatus(project.id),
+    enabled: scenes.length > 0,
+    refetchInterval: batchRunning ? 3000 : false,
+  });
+
+  const { data: imgProvider } = useQuery({
+    queryKey: ['illustration-provider'],
+    queryFn: fetchIllustrationProvider,
+    staleTime: 60_000,
   });
 
   // ── Mutations ──────────────────────────────────────────────────────────────
 
   const addMutation = useMutation({
-    mutationFn: () => createScene({
-      project_id:    project.id,
-      scene_order:   scenes.length + 1,
-      narration_text: 'New scene — click Edit to add narration.',
-    }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['scenes', project.id] });
-      toast.success('Scene added.');
-    },
-    onError: (err: Error) => toast.error(`Failed to add scene: ${err.message}`),
+    mutationFn: () => createScene({ project_id: project.id, scene_order: scenes.length + 1, narration_text: 'New scene — click Edit to add narration.' }),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['scenes', project.id] }); toast.success('Scene added.'); },
+    onError: (e: Error) => toast.error(e.message),
   });
 
   const updateMutation = useMutation({
@@ -290,168 +367,193 @@ export default function ScenesTab({ project }: ScenesTabProps) {
       updateScene(id, { narration_text: narration, image_prompt: prompt }),
     onMutate: ({ id }) => setSavingId(id),
     onSuccess: (updated) => {
-      queryClient.setQueryData(['scenes', project.id], (old: Scene[] = []) =>
-        old.map(s => (s.id === updated.id ? updated : s))
-      );
+      queryClient.setQueryData(['scenes', project.id], (old: Scene[] = []) => old.map(s => s.id === updated.id ? updated : s));
       toast.success('Scene saved.');
     },
-    onError:   (err: Error) => toast.error(`Save failed: ${err.message}`),
+    onError: (e: Error) => toast.error(e.message),
     onSettled: () => setSavingId(null),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => deleteScene(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['scenes', project.id] });
-      setDeleteTarget(null);
-      toast.success('Scene deleted.');
-    },
-    onError: (err: Error) => { toast.error(`Delete failed: ${err.message}`); setDeleteTarget(null); },
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['scenes', project.id] }); setDeleteTarget(null); toast.success('Scene deleted.'); },
+    onError: (e: Error) => { toast.error(e.message); setDeleteTarget(null); },
   });
 
   const bulkMutation = useMutation({
     mutationFn: (items: Array<{ narration_text: string; image_prompt: string }>) =>
-      bulkCreateScenes(
-        project.id,
-        items.map((s, i) => ({ ...s, scene_order: scenes.length + i + 1 })),
-      ),
-    onSuccess: (created) => {
-      queryClient.invalidateQueries({ queryKey: ['scenes', project.id] });
-      setShowSplitPreview(false);
-      toast.success(`${created.length} scenes created.`);
-    },
-    onError: (err: Error) => toast.error(`Bulk create failed: ${err.message}`),
+      bulkCreateScenes(project.id, items.map((s, i) => ({ ...s, scene_order: scenes.length + i + 1 }))),
+    onSuccess: (created) => { queryClient.invalidateQueries({ queryKey: ['scenes', project.id] }); setShowSplitPreview(false); toast.success(`${created.length} scenes created.`); },
+    onError: (e: Error) => toast.error(e.message),
   });
 
   const reorderMutation = useMutation({
-    mutationFn: (order: Array<{ id: string; scene_order: number }>) =>
-      reorderScenes(project.id, order),
-    onSuccess: (updated) => {
-      queryClient.setQueryData(['scenes', project.id], updated);
-    },
-    onError: (err: Error) => toast.error(`Reorder failed: ${err.message}`),
+    mutationFn: (order: Array<{ id: string; scene_order: number }>) => reorderScenes(project.id, order),
+    onSuccess: (updated) => queryClient.setQueryData(['scenes', project.id], updated),
+    onError: (e: Error) => toast.error(e.message),
   });
 
-  // ── Move helpers ───────────────────────────────────────────────────────────
+  const batchMutation = useMutation({
+    mutationFn: (force: boolean) => generateAllIllustrations(project.id, { forceRegenerate: force }),
+    onMutate: () => setBatchRunning(true),
+    onSuccess: (result) => {
+      setBatchRunning(false);
+      queryClient.invalidateQueries({ queryKey: ['scenes', project.id] });
+      queryClient.invalidateQueries({ queryKey: ['illustration-status', project.id] });
+      const msg = `Generated ${result.generated} illustration${result.generated !== 1 ? 's' : ''}` +
+        (result.skipped ? `, skipped ${result.skipped} approved` : '') +
+        (result.errors.length ? `, ${result.errors.length} failed` : '');
+      toast.success(msg);
+      if (result.errors.length) {
+        result.errors.forEach(e => toast.error(`Scene ${e.scene_id.slice(0, 8)}…: ${e.error}`));
+      }
+      if (result.consistency_note) toast.info(result.consistency_note.slice(0, 110) + '…');
+    },
+    onError: (e: Error) => { setBatchRunning(false); toast.error(`Batch generation failed: ${e.message}`); },
+  });
 
-  function move(index: number, direction: 'up' | 'down') {
-    const newScenes = [...scenes];
-    const swapIndex = direction === 'up' ? index - 1 : index + 1;
-    if (swapIndex < 0 || swapIndex >= newScenes.length) return;
-
-    [newScenes[index], newScenes[swapIndex]] = [newScenes[swapIndex], newScenes[index]];
-
-    const order = newScenes.map((s, i) => ({ id: s.id, scene_order: i + 1 }));
-    reorderMutation.mutate(order);
+  function move(i: number, dir: 'up' | 'down') {
+    const arr = [...scenes];
+    const swap = dir === 'up' ? i - 1 : i + 1;
+    if (swap < 0 || swap >= arr.length) return;
+    [arr[i], arr[swap]] = [arr[swap], arr[i]];
+    reorderMutation.mutate(arr.map((s, idx) => ({ id: s.id, scene_order: idx + 1 })));
   }
 
-  // ── Stats ──────────────────────────────────────────────────────────────────
-
   const estimatedSecs = estimateDuration(scenes);
+  const summary = illustrationStatus?.summary;
+  const allReady = summary ? summary.ready === summary.total && summary.total > 0 : false;
+  const noneGenerated = summary ? summary.ready === 0 : true;
 
   return (
     <>
       <div className="p-6 max-w-3xl">
         {/* Header */}
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex items-start justify-between mb-5">
           <div>
             <h3 className="font-semibold text-gray-900">Scenes</h3>
             {scenes.length > 0 && (
               <p className="text-xs text-gray-400 mt-0.5">
-                {scenes.length} scene{scenes.length !== 1 ? 's' : ''} ·{' '}
-                Est. duration: {formatDuration(estimatedSecs)} at 120 wpm
+                {scenes.length} scene{scenes.length !== 1 ? 's' : ''} · Est. {formatDuration(estimatedSecs)}
+                {summary && summary.total > 0 && ` · ${summary.ready}/${summary.total} illustrated`}
+                {summary && summary.approved > 0 && ` · ${summary.approved} approved`}
               </p>
             )}
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2 justify-end">
+            <button onClick={() => setShowProviderInfo(!showProviderInfo)}
+              className="p-2 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100" title="Provider info">
+              <Info className="h-4 w-4" />
+            </button>
             {project.story_text && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setShowSplitPreview(true)}
-                title="Auto-split story text into scenes by paragraph"
-              >
+              <Button variant="secondary" size="sm" onClick={() => setShowSplitPreview(true)}>
                 <Scissors className="h-4 w-4" /> Auto-split
               </Button>
             )}
             <Button size="sm" onClick={() => addMutation.mutate()} loading={addMutation.isPending}>
               <Plus className="h-4 w-4" /> Add scene
             </Button>
+            {scenes.length > 0 && imgProvider?.configured && (
+              <Button size="sm" onClick={() => batchMutation.mutate(false)} loading={batchMutation.isPending || batchRunning}
+                className="bg-brand-700 hover:bg-brand-800">
+                <Wand2 className="h-4 w-4" />
+                {batchRunning ? 'Generating…' : allReady ? 'Regenerate all' : 'Generate illustrations'}
+              </Button>
+            )}
           </div>
         </div>
 
+        {/* Provider info banner */}
+        {showProviderInfo && imgProvider && (
+          <div className={`flex gap-3 rounded-lg px-4 py-3 mb-4 border text-sm ${imgProvider.configured ? 'bg-blue-50 border-blue-200' : 'bg-amber-50 border-amber-200'}`}>
+            {imgProvider.configured ? <Info className="h-4 w-4 text-blue-500 mt-0.5 flex-shrink-0" /> : <AlertTriangle className="h-4 w-4 text-amber-500 mt-0.5 flex-shrink-0" />}
+            <div>
+              <p className="font-medium text-gray-800 text-xs">{imgProvider.configured ? imgProvider.name : 'Image generation not configured'}</p>
+              {imgProvider.configured
+                ? <p className="text-xs text-gray-500 mt-0.5">{imgProvider.freeQuotaNote}</p>
+                : <p className="text-xs text-gray-600 mt-0.5">{imgProvider.notConfiguredReason}</p>}
+              <p className="text-xs text-gray-500 mt-1 italic">{imgProvider.consistencyNote}</p>
+            </div>
+          </div>
+        )}
+
+        {/* Not-configured warning */}
+        {imgProvider && !imgProvider.configured && scenes.length > 0 && (
+          <div className="flex gap-2 bg-amber-50 border border-amber-200 rounded-lg px-4 py-2.5 mb-4">
+            <AlertTriangle className="h-4 w-4 text-amber-500 mt-0.5 flex-shrink-0" />
+            <p className="text-xs text-amber-700">Add <strong>CF_ACCOUNT_ID</strong> and <strong>CF_API_TOKEN</strong> to <code>server/.env</code> to enable illustration generation.</p>
+          </div>
+        )}
+
+        {/* Batch progress */}
+        {(batchRunning || batchMutation.isPending) && summary && (
+          <div className="flex items-center gap-3 bg-brand-50 border border-brand-200 rounded-lg px-4 py-3 mb-4">
+            <Loader2 className="h-4 w-4 animate-spin text-brand-600 flex-shrink-0" />
+            <div className="flex-1">
+              <p className="text-sm font-medium text-brand-800">Generating illustrations…</p>
+              <div className="mt-1.5 h-1.5 bg-brand-200 rounded-full overflow-hidden">
+                <div className="h-full bg-brand-600 rounded-full transition-all"
+                  style={{ width: `${summary.total > 0 ? Math.round((summary.ready / summary.total) * 100) : 0}%` }} />
+              </div>
+              <p className="text-xs text-brand-600 mt-1">{summary.ready} of {summary.total} complete</p>
+            </div>
+          </div>
+        )}
+
         {/* Scene list */}
         {isLoading ? (
-          <div className="flex justify-center py-16">
-            <Loader2 className="h-7 w-7 animate-spin text-brand-600" />
-          </div>
+          <div className="flex justify-center py-16"><Loader2 className="h-7 w-7 animate-spin text-brand-600" /></div>
         ) : scenes.length === 0 ? (
           <div className="text-center py-16 bg-white rounded-xl border border-dashed border-gray-300">
-            <div className="p-4 bg-gray-50 rounded-full inline-flex mb-4">
-              <Clapperboard className="h-8 w-8 text-gray-400" />
-            </div>
+            <div className="p-4 bg-gray-50 rounded-full inline-flex mb-4"><Clapperboard className="h-8 w-8 text-gray-400" /></div>
             <h4 className="font-medium text-gray-700 mb-1">No scenes yet</h4>
-            <p className="text-sm text-gray-400 mb-5 max-w-xs mx-auto">
-              Add scenes manually or use Auto-split to create scenes from your story text.
-            </p>
+            <p className="text-sm text-gray-400 mb-5 max-w-xs mx-auto">Use Story Analysis to create scenes automatically, or add them manually.</p>
             <div className="flex justify-center gap-3">
-              {project.story_text && (
-                <Button variant="secondary" size="sm" onClick={() => setShowSplitPreview(true)}>
-                  <Scissors className="h-4 w-4" /> Auto-split story
-                </Button>
-              )}
-              <Button size="sm" onClick={() => addMutation.mutate()}>
-                <Plus className="h-4 w-4" /> Add manually
-              </Button>
+              {project.story_text && <Button variant="secondary" size="sm" onClick={() => setShowSplitPreview(true)}><Scissors className="h-4 w-4" /> Auto-split</Button>}
+              <Button size="sm" onClick={() => addMutation.mutate()}><Plus className="h-4 w-4" /> Add manually</Button>
             </div>
           </div>
         ) : (
           <div className="flex flex-col gap-3">
             {scenes.map((scene, i) => (
-              <SceneRow
-                key={scene.id}
-                scene={scene}
-                index={i}
-                total={scenes.length}
-                onMoveUp={()   => move(i, 'up')}
-                onMoveDown={()  => move(i, 'down')}
-                onDelete={()   => setDeleteTarget(scene)}
-                onSave={(narration, prompt) =>
-                  updateMutation.mutate({ id: scene.id, narration, prompt })
-                }
+              <SceneRow key={scene.id} scene={scene} index={i} total={scenes.length}
+                onMoveUp={() => move(i, 'up')} onMoveDown={() => move(i, 'down')}
+                onDelete={() => setDeleteTarget(scene)}
+                onSave={(n, p) => updateMutation.mutate({ id: scene.id, narration: n, prompt: p })}
                 isSaving={savingId === scene.id}
+                projectId={project.id}
               />
             ))}
           </div>
         )}
+
+        {/* Consistency note footer */}
+        {scenes.length > 0 && imgProvider?.configured && (
+          <div className="flex gap-2 mt-4 bg-gray-50 border border-gray-200 rounded-lg px-4 py-3">
+            <Sparkles className="h-4 w-4 text-brand-500 flex-shrink-0 mt-0.5" />
+            <p className="text-xs text-gray-500 leading-relaxed">{imgProvider.consistencyNote}</p>
+          </div>
+        )}
       </div>
 
-      {/* Auto-split preview modal */}
+      {/* Auto-split modal */}
       {showSplitPreview && project.story_text && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setShowSplitPreview(false)} />
           <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-xl p-6 max-h-[85vh] overflow-y-auto">
             <h2 className="text-lg font-semibold text-gray-900 mb-4">Auto-split preview</h2>
-            <SplitPreview
-              storyText={project.story_text}
-              onConfirm={scenes => bulkMutation.mutate(scenes)}
-              onCancel={() => setShowSplitPreview(false)}
-              isCreating={bulkMutation.isPending}
-            />
+            <SplitPreview storyText={project.story_text}
+              onConfirm={s => bulkMutation.mutate(s)} onCancel={() => setShowSplitPreview(false)}
+              isCreating={bulkMutation.isPending} />
           </div>
         </div>
       )}
 
-      {/* Delete confirmation */}
-      <ConfirmDialog
-        open={!!deleteTarget}
-        title="Delete scene"
+      <ConfirmDialog open={!!deleteTarget} title="Delete scene"
         message={`Delete Scene ${(scenes.findIndex(s => s.id === deleteTarget?.id) ?? 0) + 1}? This cannot be undone.`}
         confirmLabel="Delete"
         onConfirm={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
-        onCancel={() => setDeleteTarget(null)}
-        isConfirming={deleteMutation.isPending}
-      />
+        onCancel={() => setDeleteTarget(null)} isConfirming={deleteMutation.isPending} />
 
       <ToastContainer toasts={toasts} onDismiss={dismiss} />
     </>

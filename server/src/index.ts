@@ -16,6 +16,7 @@ import scenesRouter from './routes/scenes';
 import dashboardRouter from './routes/dashboard';
 import videoJobsRouter from './routes/videoJobs';
 import analysisRouter from './routes/analysis';
+import illustrationsRouter from './routes/illustrations';
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
@@ -51,6 +52,7 @@ const uploadsDir = process.env.UPLOADS_DIR
   : path.resolve(__dirname, '../../uploads');
 
 app.use('/uploads', express.static(uploadsDir));
+app.use('/uploads/scenes', express.static(path.join(uploadsDir, 'scenes')));
 
 // ─── Routes ────────────────────────────────────────────────────────────────
 app.use('/api/dashboard', dashboardRouter);
@@ -59,6 +61,7 @@ app.use('/api/characters', charactersRouter);
 app.use('/api/scenes', scenesRouter);
 app.use('/api/video-jobs', videoJobsRouter);
 app.use('/api/analysis', analysisRouter);
+app.use('/api/illustrations', illustrationsRouter);
 
 // Health check
 app.get('/api/health', (_req, res) => {
