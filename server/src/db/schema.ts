@@ -146,6 +146,46 @@ export const MIGRATION_V3_COLUMNS: Record<string, string[]> = {
   ],
 };
 
+// ─── Migration v4 (M6) — audio segments table + voice_id on characters ────────
+
+export const CREATE_AUDIO_SEGMENTS_TABLE = `
+  CREATE TABLE IF NOT EXISTS audio_segments (
+    id              TEXT PRIMARY KEY,
+    project_id      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    scene_id        TEXT NOT NULL REFERENCES scenes(id)   ON DELETE CASCADE,
+    character_id    TEXT REFERENCES characters(id)        ON DELETE SET NULL,
+    segment_order   INTEGER NOT NULL,
+    segment_type    TEXT NOT NULL CHECK(segment_type IN ('narration','dialogue')),
+    text            TEXT NOT NULL,
+    voice_id        TEXT,
+    provider        TEXT,
+    model           TEXT,
+    emotion         TEXT,
+    speaking_rate   REAL,
+    audio_path      TEXT,
+    duration_seconds REAL,
+    status          TEXT NOT NULL DEFAULT 'pending'
+                      CHECK(status IN ('pending','generating','ready','failed')),
+    approval_status TEXT NOT NULL DEFAULT 'pending'
+                      CHECK(approval_status IN ('pending','approved','rejected')),
+    error_message   TEXT,
+    gen_meta        TEXT,
+    created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    updated_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    UNIQUE(scene_id, segment_order)
+  )
+`;
+
+export const MIGRATION_V4_COLUMNS: Record<string, string[]> = {
+  characters: [
+    `ALTER TABLE characters ADD COLUMN voice_id TEXT`,
+    `ALTER TABLE characters ADD COLUMN voice_provider TEXT`,
+  ],
+  scenes: [
+    `ALTER TABLE scenes ADD COLUMN audio_status_detail TEXT`,
+  ],
+};
+
 // Updated_at trigger factory
 export function makeUpdatedAtTrigger(table: string): string {
   return `

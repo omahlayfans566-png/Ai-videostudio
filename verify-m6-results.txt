@@ -1,0 +1,115 @@
+AI Story Video Generator — Milestone 6 Verification
+Timestamp: 2026-12-16T23:32:07.429Z
+Live API tests: 11/11 passed
+════════════════════════════════════════════════════
+[PASS] audio_segments table exists
+       projects, characters, scenes, video_jobs, generation_jobs, audio_segments
+[PASS] audio_segments.id
+[PASS] audio_segments.project_id
+[PASS] audio_segments.scene_id
+[PASS] audio_segments.character_id
+[PASS] audio_segments.segment_order
+[PASS] audio_segments.segment_type
+[PASS] audio_segments.text
+[PASS] audio_segments.voice_id
+[PASS] audio_segments.provider
+[PASS] audio_segments.emotion
+[PASS] audio_segments.audio_path
+[PASS] audio_segments.duration_seconds
+[PASS] audio_segments.status
+[PASS] audio_segments.approval_status
+[PASS] audio_segments.error_message
+[PASS] characters.voice_id column
+[PASS] characters.voice_provider column
+[PASS] GET /api/audio/provider → 200
+[PASS] Provider name contains edge-tts
+       edge-tts:@andresaya/edge-tts@1.9.0
+[PASS] Provider configured:true
+[PASS] commercialUseNote present
+       Edge TTS uses Microsoft Edge's browser speech service (unoff
+[PASS] voice_count >= 10
+       15
+[PASS] sample_voices is array
+[PASS] GET /api/audio/voices → 200
+[PASS] Returns array of voices
+       count=15
+[PASS] Each voice has id, name, language
+       en-US-AriaNeural
+[PASS] Each voice has gender
+       Female
+[PASS] audioProduction module loaded
+[PASS] generateProjectAudio exported
+[PASS] approveSegment exported
+[PASS] rejectSegment exported
+[PASS] [LIVE] [LIVE] Project created
+       6a1a9f96-0a49-498a-801e-bad5e565cd07
+[PASS] [LIVE] [LIVE] Story analysis → 200
+       scenes=7 chars=3
+[PASS] [LIVE] [LIVE] Scenes created
+       count=7
+[PASS] [LIVE] [LIVE] Characters identified
+       count=3
+[PASS] POST /api/audio/projects/:id/prepare → 200
+[PASS] Returns segment count > 0
+       count=8
+[PASS] Returns segments array
+[PASS] Narration segments exist
+[PASS] Dialogue segments exist
+       dialogue count=1
+[PASS] Each segment has voice_id
+       sample voice: en-US-AriaNeural
+[PASS] Narrator voice assigned
+       narrator: en-US-AriaNeural
+[PASS] Dialogue has character_id
+[PASS] All segments status=pending
+[PASS] GET /api/audio/projects/:id/status → 200
+[PASS] Returns summary object
+       {"total":8,"pending":8,"ready":0,"failed":0,"approved":0}
+[PASS] Returns segments array
+       count=8
+[PASS] Returns by_scene object
+[PASS] summary.pending > 0
+       8
+[PASS] summary.ready = 0 initially
+[PASS] [LIVE] [LIVE] Segment generate → 200
+       elapsed=2.7s
+[PASS] [LIVE] [LIVE] status = ready
+       ready
+[PASS] [LIVE] [LIVE] audio_path set
+       a8153997-4d9a-4483-af93-643ac3a8160c.mp3
+[PASS] [LIVE] [LIVE] duration_seconds > 0
+       48.744
+[PASS] [LIVE] [LIVE] approval_status = pending
+[PASS] [LIVE] [LIVE] Audio file on disk
+       285.6KB
+[PASS] [LIVE] [LIVE] File is valid MP3 size
+       285.6KB
+[PASS] Approve segment → 200
+[PASS] approval_status = approved
+       approved
+[PASS] Reject segment → 200
+[PASS] approval_status = rejected
+       rejected
+[PASS] Approved+no-force returns 200
+       status=ready
+[PASS] PATCH /api/audio/characters/:id/voice → 200
+[PASS] voice_id persisted
+       en-US-GuyNeural
+[PASS] Pending segments voice_id updated
+       1 pending segs
+[PASS] narration_only: no dialogue segments
+       types: narration
+[PASS] narration_only: segments exist
+       count=7
+[PASS] narration_dialogue: dialogue segments restored
+       dialogue count=1
+[PASS] Status for missing project → 404
+[PASS] Generate missing segment → 404
+[PASS] [RGSN] Health
+[PASS] [RGSN] Dashboard
+[PASS] [RGSN] Gemini configured
+[PASS] [RGSN] Cloudflare configured
+[PASS] [RGSN] Illustrations provider
+[PASS] Test project cleaned up
+════════════════════════════════════════════════════
+TOTAL: 77 | PASS: 77 | FAIL: 0

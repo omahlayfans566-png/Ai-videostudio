@@ -19,6 +19,7 @@ import { useToast, ToastContainer } from '../components/ui/Toast';
 import { ART_STYLES } from '../components/ProjectForm';
 import CharactersTab from '../components/project-tabs/CharactersTab';
 import ScenesTab from '../components/project-tabs/ScenesTab';
+import AudioTab from '../components/project-tabs/AudioTab';
 import VideoTab from '../components/project-tabs/VideoTab';
 import type { Project, AudioMode, StoryAnalysis, Character, Scene } from '../types';
 
@@ -540,7 +541,7 @@ function StoryTab({ project }: { project: Project }) {
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 
-type TabId = 'story' | 'characters' | 'scenes' | 'video';
+type TabId = 'story' | 'characters' | 'scenes' | 'audio' | 'video';
 
 export default function ProjectDetail() {
   const { id } = useParams<{ id: string }>();
@@ -594,6 +595,7 @@ export default function ProjectDetail() {
     { id: 'story', label: 'Story', icon: <BookOpen className="h-4 w-4" /> },
     { id: 'characters', label: 'Characters', icon: <Users className="h-4 w-4" /> },
     { id: 'scenes', label: 'Scenes', icon: <Clapperboard className="h-4 w-4" /> },
+    { id: 'audio', label: 'Audio', icon: <Mic2 className="h-4 w-4" /> },
     { id: 'video', label: 'Video', icon: <Film className="h-4 w-4" /> },
   ];
 
@@ -633,6 +635,7 @@ export default function ProjectDetail() {
           {activeTab === 'story' && <StoryTab project={project} />}
           {activeTab === 'characters' && <CharactersTab projectId={project.id} />}
           {activeTab === 'scenes' && <ScenesTab project={project} />}
+          {activeTab === 'audio' && <AudioTab projectId={project.id} />}
           {activeTab === 'video' && <VideoTab projectId={project.id} />}
         </div>
       </div>

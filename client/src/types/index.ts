@@ -31,7 +31,6 @@ export interface Character {
   appearance_notes: string | null;
   created_at: string;
   updated_at: string;
-  // Character Bible fields
   age: string | null;
   skin_tone: string | null;
   facial_features: string | null;
@@ -44,11 +43,13 @@ export interface Character {
   voice_hint: string | null;
   visual_description: string | null;
   source: 'ai' | 'user';
-  // M4 reference image generation tracking
   reference_image_status: 'none' | 'generating' | 'ready' | 'failed';
   reference_image_provider: string | null;
   reference_image_gen_meta: string | null;
-  reference_image_approved: number; // 0 = pending, 1 = approved
+  reference_image_approved: number;
+  // M6 voice identity
+  voice_id: string | null;
+  voice_provider: string | null;
 }
 
 // ─── Scene (Storyboard) ───────────────────────────────────────────────────────
@@ -131,6 +132,42 @@ export interface StoryAnalysis {
   duration_note?: string;
   characters: AnalyzedCharacter[];
   scenes: AnalyzedScene[];
+}
+
+// ─── Audio Segment (M6) ───────────────────────────────────────────────────────
+
+export type AudioSegmentType = 'narration' | 'dialogue';
+export type AudioSegmentStatus = 'pending' | 'generating' | 'ready' | 'failed';
+
+export interface AudioSegment {
+  id: string;
+  project_id: string;
+  scene_id: string;
+  character_id: string | null;
+  segment_order: number;
+  segment_type: AudioSegmentType;
+  text: string;
+  voice_id: string | null;
+  provider: string | null;
+  model: string | null;
+  emotion: string | null;
+  speaking_rate: number | null;
+  audio_path: string | null;
+  duration_seconds: number | null;
+  status: AudioSegmentStatus;
+  approval_status: 'pending' | 'approved' | 'rejected';
+  error_message: string | null;
+  gen_meta: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TTSVoice {
+  id: string;
+  name: string;
+  language: string;
+  gender: 'Male' | 'Female' | 'Unknown';
+  styles?: string[];
 }
 
 // ─── Generation Job ───────────────────────────────────────────────────────────

@@ -56,6 +56,9 @@ export interface Character {
   reference_image_provider: string | null;
   reference_image_gen_meta: string | null;
   reference_image_approved: number; // 0 = not approved, 1 = approved
+  // M6 voice identity
+  voice_id: string | null;
+  voice_provider: string | null;
 }
 
 export type CreateCharacterInput = Pick<
@@ -151,6 +154,34 @@ export interface StoryAnalysis {
   duration_note?: string;
   characters: AnalyzedCharacter[];
   scenes: AnalyzedScene[];
+}
+
+// ─── Audio Segment (M6) ──────────────────────────────────────────────────────
+
+export type AudioSegmentType = 'narration' | 'dialogue';
+export type AudioSegmentStatus = 'pending' | 'generating' | 'ready' | 'failed';
+
+export interface AudioSegment {
+  id: string;
+  project_id: string;
+  scene_id: string;
+  character_id: string | null;
+  segment_order: number;
+  segment_type: AudioSegmentType;
+  text: string;
+  voice_id: string | null;
+  provider: string | null;
+  model: string | null;
+  emotion: string | null;
+  speaking_rate: number | null;
+  audio_path: string | null;
+  duration_seconds: number | null;
+  status: AudioSegmentStatus;
+  approval_status: 'pending' | 'approved' | 'rejected';
+  error_message: string | null;
+  gen_meta: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 // ─── Generation Jobs ────────────────────────────────────────────────────────

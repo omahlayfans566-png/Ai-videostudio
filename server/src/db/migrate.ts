@@ -14,9 +14,11 @@ import {
   CREATE_SCENES_TABLE,
   CREATE_VIDEO_JOBS_TABLE,
   CREATE_GENERATION_JOBS_TABLE,
+  CREATE_AUDIO_SEGMENTS_TABLE,
   INDEXES,
   MIGRATION_V2_COLUMNS,
   MIGRATION_V3_COLUMNS,
+  MIGRATION_V4_COLUMNS,
   makeUpdatedAtTrigger,
 } from './schema';
 
@@ -52,6 +54,7 @@ export function runMigrations(): void {
     CREATE_SCENES_TABLE,
     CREATE_VIDEO_JOBS_TABLE,
     CREATE_GENERATION_JOBS_TABLE,
+    CREATE_AUDIO_SEGMENTS_TABLE,
   ];
 
   const triggers = [
@@ -60,6 +63,7 @@ export function runMigrations(): void {
     makeUpdatedAtTrigger('scenes'),
     makeUpdatedAtTrigger('video_jobs'),
     makeUpdatedAtTrigger('generation_jobs'),
+    makeUpdatedAtTrigger('audio_segments'),
   ];
 
   const migrate = db.transaction(() => {
@@ -68,6 +72,7 @@ export function runMigrations(): void {
     for (const sql of triggers) db.exec(sql);
     runColumnMigrations(db);
     runColumnMigrations(db, MIGRATION_V3_COLUMNS);
+    runColumnMigrations(db, MIGRATION_V4_COLUMNS);
   });
 
   migrate();
